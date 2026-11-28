@@ -278,7 +278,7 @@
     /* Ballots logged by the host, kept as a file in this repo. */
     votesUrl: 'votes.json',
     /* LIFF app id from a LINE Login channel. Leave empty to skip LINE name lookup. */
-    liffId: '',
+    liffId: '2012842565-rnqET1KF',
     /* Winners, filled in after the count: { picks: { q1: '蔣萬安', ... }, seats: { blue: 0, green: 0, other: 0 } } */
     results: null,
     points: { metro: 10, hot: 20, focus: 20, seat: 30 },
@@ -322,6 +322,9 @@
     return node;
   };
   const isOpenNow = () => Date.now() < DEADLINE_MS;
+  const taipeiTime = (iso) =>
+    new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false })
+      .format(new Date(iso));
   const cleanName = (raw) => String(raw).replace(/\s+/g, ' ').trim();
 
   let entries = [];
@@ -362,7 +365,9 @@
     const name = raw && typeof raw.name === 'string' ? cleanName(raw.name) : '';
     if (!name || [...name].length > MAX_NAME_LENGTH) return null;
     const ballot = normalizeBallot(raw.picks, raw.seats);
-    return ballot ? { name, ...ballot } : null;
+    if (!ballot) return null;
+    const hasTime = typeof raw.time === 'string' && !Number.isNaN(Date.parse(raw.time));
+    return { name, ...ballot, time: hasTime ? raw.time : null };
   }
 
   /** Drops malformed rows; the last row for a name wins. */
@@ -737,7 +742,7 @@
     const seatText = CONFIG.seatFields.map((field) => `${field.label} ${entry.seats[field.id]}`).join(' / ');
     details.append(el('summary', {}, [
       el('span', { textContent: entry.name }),
-      el('small', { textContent: seatText }),
+      el('small', { textContent: entry.time ? `${seatText}・${taipeiTime(entry.time)}` : seatText }),
     ]));
     const list = el('dl');
     CONFIG.questions.forEach((q) => {
@@ -747,6 +752,15 @@
     return details;
   }
 
+  function buildSummary() {
+    const timed = entries.filter((entry) => entry.time);
+    const latest = timed.reduce((best, entry) => (!best || Date.parse(entry.time) > Date.parse(best.time) ? entry : best), null);
+    const text = latest
+      ? `已登錄 ${entries.length} 人。最新一筆是 ${taipeiTime(latest.time)} 的「${latest.name}」。`
+      : `已登錄 ${entries.length} 人。`;
+    return el('p', { className: 'message', textContent: text });
+  }
+
   function renderBoard() {
     const board = $('board');
     if (entries.length === 0) {
@@ -754,7 +768,7 @@
       return;
     }
     const openNames = new Set(Array.from(board.querySelectorAll('details[open]'), (d) => d.dataset.name));
-    const parts = CONFIG.results ? buildRanking() : [];
+    const parts = [buildSummary(), ...(CONFIG.results ? buildRanking() : [])];
     parts.push(el('h2', { className: 'group-title', textContent: '每一題的票數' }));
     CONFIG.questions.forEach((q, index) => parts.push(buildTally(q, index)));
     parts.push(el('h2', { className: 'group-title' }, [
@@ -766,6 +780,9 @@
   }
 
   function selectTab(name) {
+    try {
+      history.replaceState(null, '', name === 'board' ? '#board' : window.location.pathname + window.location.search);
+    } catch (error) { /* the address bar is cosmetic here */ }
     ['vote', 'board'].forEach((key) => {
       $(`tab-${key}`).setAttribute('aria-selected', String(key === name));
       $(`panel-${key}`).hidden = key !== name;
@@ -787,7 +804,7 @@
   $('tabs').hidden = false;
   $('tab-vote').addEventListener('click', () => selectTab('vote'));
   $('tab-board').addEventListener('click', () => selectTab('board'));
-  if (!isOpenNow()) selectTab('board');
+  if (!isOpenNow() || window.location.hash === '#board') selectTab('board');
   refreshEntries().catch((error) => {
     $('board').replaceChildren(el('p', { className: 'message is-error', textContent: `${error.message}。請重新整理頁面。` }));
   });
