@@ -70,4 +70,36 @@ function upsertEntry(entries, ballot, timeIso) {
   return [...others, { name: ballot.name, time: timeIso, picks: ballot.picks, seats: ballot.seats }];
 }
 
-module.exports = { validateBallot, upsertEntry, TOTAL_SEATS };
+/**
+ * Validates count results sent by the host. A question without a leader yet is left out;
+ * a seat count that is not known yet is null.
+ * @param {unknown} input
+ * @returns {{ ok: true, value: { picks: object, seats: object, isFinal: boolean } } | { ok: false, error: string }}
+ */
+function validateResults(input) {
+  if (!isPlainObject(input)) return fail('資料格式錯誤');
+  const rawPicks = isPlainObject(input.picks) ? input.picks : {};
+  const picks = {};
+  for (const q of QUESTIONS) {
+    const pick = rawPicks[q.id];
+    if (pick === undefined || pick === null || pick === '') continue;
+    if (typeof pick !== 'string' || !q.options.includes(pick)) return fail('開票結果裡有不在選項內的人選');
+    picks[q.id] = pick;
+  }
+  const rawSeats = isPlainObject(input.seats) ? input.seats : {};
+  const seats = {};
+  for (const field of SEAT_FIELDS) {
+    const count = rawSeats[field];
+    if (count === undefined || count === null || count === '') {
+      seats[field] = null;
+      continue;
+    }
+    if (!Number.isInteger(count) || count < 0 || count > TOTAL_SEATS) {
+      return fail(`席次請填 0 到 ${TOTAL_SEATS} 的整數`);
+    }
+    seats[field] = count;
+  }
+  return { ok: true, value: { picks, seats, isFinal: input.isFinal === true } };
+}
+
+module.exports = { validateBallot, validateResults, upsertEntry, TOTAL_SEATS };

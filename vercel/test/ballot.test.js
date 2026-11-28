@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { validateBallot, upsertEntry } = require('../lib/ballot');
+const { validateBallot, validateResults, upsertEntry } = require('../lib/ballot');
 
 const picks = () => ({
   q1: '蔣萬安', q2: '李四川', q3: '張善政', q4: '江啟臣', q5: '陳亭妃', q6: '賴瑞隆', q7: '謝國樑',
@@ -51,4 +51,18 @@ test('upsert replaces the same name, keeps others and does not mutate the input'
   assert.equal(before[0].time, 'old');
   assert.deepEqual(after.map((entry) => entry.name), ['小華', '小明']);
   assert.equal(after[1].time, 'new');
+});
+
+test('results accept partial picks and unknown seats', () => {
+  const result = validateResults({ picks: { q1: '蔣萬安', q2: '' }, seats: { blue: 14 }, isFinal: false });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.value.picks, { q1: '蔣萬安' });
+  assert.deepEqual(result.value.seats, { blue: 14, green: null, other: null });
+  assert.equal(result.value.isFinal, false);
+});
+
+test('results reject a name that is not an option and a bad seat count', () => {
+  assert.equal(validateResults({ picks: { q1: '路人甲' } }).ok, false);
+  assert.equal(validateResults({ seats: { blue: 23 } }).ok, false);
+  assert.equal(validateResults('x').ok, false);
 });

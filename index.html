@@ -25,6 +25,7 @@
     --green: #1b7a3d;
     --grey: #6b6f7b;
     --ok: #1b7a3d;
+    --hit-wash: #e2f3e7;
     --font-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
     --font-display: "Noto Serif TC", "PingFang TC", serif;
     color-scheme: light;
@@ -43,6 +44,7 @@
       --green: #5cc481;
       --grey: #a3a5b0;
       --ok: #5cc481;
+      --hit-wash: #1d3526;
       color-scheme: dark;
     }
   }
@@ -213,6 +215,26 @@
   .person dd { margin: 0; font-weight: 500; }
   .empty { color: var(--ink-soft); }
   .foot { color: var(--ink-soft); font-size: 13px; text-align: center; }
+  .wrap.is-wide { max-width: 1280px; }
+  .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); }
+  .grid { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
+  .grid th, .grid td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  .grid tr:last-child > * { border-bottom: 0; }
+  .grid thead th { background: var(--ink); color: var(--paper); font-weight: 700; border-bottom: 0; }
+  .grid .num { text-align: right; }
+  .grid .sticky { position: sticky; left: 0; z-index: 1; background: var(--sheet); border-right: 1px solid var(--line); font-weight: 700; }
+  .grid thead .sticky { background: var(--ink); }
+  .grid .rank-no { display: inline-block; min-width: 1.4em; margin-right: 6px; font-size: 16px; }
+  .grid .score { font-weight: 900; font-size: 16px; }
+  .grid .is-hit { background: var(--hit-wash); color: var(--ok); font-weight: 700; }
+  .grid .is-miss { color: var(--ink-soft); }
+  .grid tr.is-first .rank-no, .grid tr.is-first .score { color: var(--stamp); }
+  .results-grid .leader { font-weight: 700; }
+  .results-grid .is-pending .leader { font-weight: 400; color: var(--ink-soft); }
+  .host-row { display: grid; grid-template-columns: minmax(7em, 1fr) 2fr; gap: 10px; align-items: center; }
+  .host-row label { font-weight: 700; }
+  .check { display: flex; align-items: center; gap: 8px; font-weight: 700; }
+  .check input { width: 20px; height: 20px; }
   .hint.is-bad { color: var(--stamp); font-weight: 700; }
   .panel { display: flex; flex-direction: column; gap: 20px; }
   .link-button { margin-top: 8px; padding: 10px 14px; border: 1.5px solid #06c755; background: none; color: var(--ink); font: 700 15px var(--font-body); cursor: pointer; }
@@ -262,6 +284,10 @@
     <div class="sheet" id="board"><p class="empty">讀取中…</p></div>
   </div>
 
+  <div id="panel-host" class="panel" role="region" aria-label="更新開票結果" hidden>
+    <form class="sheet" id="host-form" novalidate><p class="empty">讀取中…</p></form>
+  </div>
+
   <p class="foot" id="foot"></p>
 </main>
 
@@ -277,12 +303,11 @@
 
     /* Recorder that commits each ballot to votes.json in this repo. */
     apiUrl: 'https://taiwan-vote-game.vercel.app/api/votes',
+    countUrl: 'https://taiwan-vote-game.vercel.app/api/results',
     /* Copy of the ballots served by GitHub Pages; used when the recorder cannot be reached. */
     votesUrl: 'votes.json',
     /* LIFF app id from a LINE Login channel. Leave empty to skip LINE name lookup. */
     liffId: '2012842565-rnqET1KF',
-    /* Winners, filled in after the count: { picks: { q1: '蔣萬安', ... }, seats: { blue: 0, green: 0, other: 0 } } */
-    results: null,
     points: { metro: 10, hot: 20, focus: 20, seat: 30 },
 
     groups: [
@@ -317,6 +342,8 @@
   const MAX_NAME_LENGTH = 20;
   const SUBMIT_LABEL = '確定預測';
   const REFRESH_MS = 20000;
+  const QUIET_AFTER_WRITE_MS = 30000;
+  const HOST_PIN_KEY = 'taiwan-vote-game:hostPin';
   const DEADLINE_MS = new Date(CONFIG.deadline).getTime();
   const $ = (id) => document.getElementById(id);
   const el = (tag, props = {}, children = []) => {
@@ -333,6 +360,9 @@
   let entries = [];
   let hasLoadedEntries = false;
   let isSubmitting = false;
+  let results = null;
+  let lastWriteAt = 0;
+  let isHostFormBuilt = false;
 
   /* ---------- draft kept on this device ---------- */
   function loadDraft() {
@@ -384,25 +414,45 @@
     return [...byName.values()];
   }
 
-  function showEntries(rows) {
-    entries = latestEntries(rows);
+  /** Keeps only leaders that are real options and seat counts that are whole numbers. */
+  function cleanResults(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const rawPicks = raw.picks && typeof raw.picks === 'object' ? raw.picks : {};
+    const rawSeats = raw.seats && typeof raw.seats === 'object' ? raw.seats : {};
+    const picks = {};
+    CONFIG.questions.forEach((q) => {
+      if (typeof rawPicks[q.id] === 'string' && q.options.includes(rawPicks[q.id])) picks[q.id] = rawPicks[q.id];
+    });
+    const seats = {};
+    CONFIG.seatFields.forEach((field) => {
+      seats[field.id] = Number.isInteger(rawSeats[field.id]) ? rawSeats[field.id] : null;
+    });
+    const hasTime = typeof raw.updatedAt === 'string' && !Number.isNaN(Date.parse(raw.updatedAt));
+    const hasAny = Object.keys(picks).length > 0 || Object.values(seats).some((count) => count !== null);
+    return hasAny ? { picks, seats, isFinal: raw.isFinal === true, updatedAt: hasTime ? raw.updatedAt : null } : null;
+  }
+
+  function showData(data) {
+    entries = latestEntries(data.entries);
+    results = cleanResults(data.results);
     hasLoadedEntries = true;
     renderStatus();
     renderBoard();
+    if (!isHostFormBuilt && !$('panel-host').hidden) buildHostForm();
   }
 
-  async function callRecorder(options) {
+  async function callApi(url, options) {
     let response;
     try {
-      response = await fetch(CONFIG.apiUrl, { cache: 'no-store', ...options });
+      response = await fetch(url, { cache: 'no-store', ...options });
     } catch (error) {
       throw new Error('連不上伺服器，請檢查網路後再試');
     }
     const body = await response.json().catch(() => null);
-    if (!body || !body.success || !Array.isArray(body.data.entries)) {
+    if (!body || !body.success || !body.data || !Array.isArray(body.data.entries)) {
       throw new Error((body && body.error) || '伺服器發生錯誤，請稍後再試');
     }
-    return body.data.entries;
+    return body.data;
   }
 
   async function fetchVotesFile() {
@@ -410,30 +460,28 @@
     if (!response.ok) throw new Error('讀不到大家的預測');
     const data = await response.json();
     if (!data || !Array.isArray(data.entries)) throw new Error('預測紀錄的格式錯誤');
-    return data.entries;
+    return data;
   }
 
   async function refreshEntries() {
-    let rows;
+    let data;
     try {
-      rows = await callRecorder();
-    } catch (recorderError) {
+      data = await callApi(CONFIG.apiUrl);
+    } catch (apiError) {
       try {
-        rows = await fetchVotesFile();
+        data = await fetchVotesFile();
       } catch (fileError) {
-        throw recorderError;
+        throw apiError;
       }
     }
-    showEntries(rows);
+    showData(data);
   }
 
-  async function sendBallot(vote) {
-    return callRecorder({
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(vote),
-    });
-  }
+  const postJson = (url, payload) => callApi(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
 
   /* ---------- LINE name lookup (LIFF) ---------- */
   function loadScript(src) {
@@ -692,7 +740,8 @@
     button.textContent = '送出中…';
     showMessage('', 'ok');
     try {
-      showEntries(await sendBallot(vote));
+      showData(await postJson(CONFIG.apiUrl, vote));
+      lastWriteAt = Date.now();
       showMessage(`已記錄「${vote.name}」的預測。截止前可以用同一個名字再送一次來修改。`, 'ok');
       showResult(vote);
     } catch (submitError) {
@@ -727,44 +776,123 @@
     if (q.group === 'focus') return CONFIG.points.focus;
     return q.isHot ? CONFIG.points.hot : CONFIG.points.metro;
   };
+  const MAX_SCORE = CONFIG.questions.reduce((sum, q) => sum + questionPoints(q), 0)
+    + CONFIG.seatFields.length * CONFIG.points.seat;
 
-  /** Scores one ballot against the known results; questions without a result yet score nothing. */
-  function scoreEntry(entry, results) {
-    const picks = (results && results.picks) || {};
-    const seats = results && results.seats;
-    const hitQuestions = CONFIG.questions.filter((q) => picks[q.id] && entry.picks[q.id] === picks[q.id]);
-    const hitSeats = seats ? CONFIG.seatFields.filter((field) => entry.seats[field.id] === seats[field.id]) : [];
-    const total = hitQuestions.reduce((sum, q) => sum + questionPoints(q), 0) + hitSeats.length * CONFIG.points.seat;
-    const decided = CONFIG.questions.filter((q) => picks[q.id]).length;
-    const hitRate = decided ? Math.round((hitQuestions.length / decided) * 100) : 0;
-    return { total, hitQuestions: hitQuestions.length, hitSeats: hitSeats.length, decided, hitRate };
+  /** Scores one ballot against the current count; questions and seats without a result score nothing. */
+  function scoreEntry(entry, current) {
+    const picks = current ? current.picks : {};
+    const seats = current ? current.seats : {};
+    const decided = CONFIG.questions.filter((q) => picks[q.id]);
+    const hitQuestions = decided.filter((q) => entry.picks[q.id] === picks[q.id]);
+    const hitSeats = CONFIG.seatFields.filter((field) => seats[field.id] != null && entry.seats[field.id] === seats[field.id]);
+    return {
+      total: hitQuestions.reduce((sum, q) => sum + questionPoints(q), 0) + hitSeats.length * CONFIG.points.seat,
+      hitQuestions: hitQuestions.length,
+      hitSeats: hitSeats.length,
+      decided: decided.length,
+      hitRate: decided.length ? Math.round((hitQuestions.length / decided.length) * 100) : 0,
+    };
   }
 
-  function buildRanking() {
-    const scored = entries
-      .map((entry) => ({ entry, score: scoreEntry(entry, CONFIG.results) }))
-      .sort((a, b) => b.score.total - a.score.total || b.score.hitRate - a.score.hitRate);
-    const rows = scored.map((item, index) => {
-      const rank = scored.findIndex((other) => other.score.total === item.score.total) + 1;
-      return el('li', { className: `rank-row${rank === 1 ? ' is-first' : ''}` }, [
-        el('span', { className: 'rank-no', textContent: String(rank) }),
-        el('span', { className: 'rank-name', textContent: item.entry.name }),
-        el('small', {
-          textContent: `答對 ${item.score.hitQuestions}/${item.score.decided} 題（答對率 ${item.score.hitRate}%）・席次中 ${item.score.hitSeats} 項`,
-        }),
-        el('b', { textContent: `${item.score.total} 分` }),
-      ]);
-    });
-    return [
-      el('h2', { className: 'group-title', textContent: '排名' }),
-      el('ol', { className: 'ranking' }, rows),
-    ];
+  /** Ranked rows; equal scores share a rank. Without results the order is the order of arrival. */
+  function rankEntries() {
+    const scored = entries.map((entry) => ({ entry, score: scoreEntry(entry, results) }));
+    if (!results) return scored.map((item) => ({ ...item, rank: null }));
+    const sorted = [...scored].sort((a, b) => b.score.total - a.score.total || b.score.hitRate - a.score.hitRate);
+    return sorted.map((item) => ({
+      ...item,
+      rank: sorted.findIndex((other) => other.score.total === item.score.total) + 1,
+    }));
   }
 
   /* ---------- board ---------- */
+  function buildSummary() {
+    const timed = entries.filter((entry) => entry.time);
+    const latest = timed.reduce((best, entry) => (!best || Date.parse(entry.time) > Date.parse(best.time) ? entry : best), null);
+    const text = latest
+      ? `已有 ${entries.length} 人交卷。最新一筆是 ${taipeiTime(latest.time)} 的「${latest.name}」。`
+      : `已有 ${entries.length} 人交卷。`;
+    return el('p', { className: 'message', textContent: text });
+  }
+
+  function buildResultsList() {
+    const title = el('h2', { className: 'group-title', textContent: '開票結果' });
+    if (!results) {
+      return [title, el('p', { className: 'empty', textContent: '還沒有開票結果。主辦人更新後，這裡會顯示每一題目前領先的人，並開始計分。' })];
+    }
+    const stage = results.isFinal ? '最終結果' : '開票中，顯示目前領先的人';
+    title.append(el('small', { textContent: results.updatedAt ? `${stage}・${taipeiTime(results.updatedAt)} 更新` : stage }));
+    const rows = CONFIG.questions.map((q, index) => {
+      const leader = results.picks[q.id];
+      const backers = leader ? entries.filter((entry) => entry.picks[q.id] === leader).length : 0;
+      return el('tr', { className: leader ? '' : 'is-pending' }, [
+        el('td', { className: 'num', textContent: String(index + 1) }),
+        el('td', { textContent: q.isHot ? `${q.city} 🔥` : q.city }),
+        el('td', { className: 'leader', textContent: leader || '尚未開出' }),
+        el('td', { className: 'num', textContent: leader ? `${backers} 人猜中` : '' }),
+        el('td', { className: 'num', textContent: `${questionPoints(q)} 分` }),
+      ]);
+    });
+    const seatRows = CONFIG.seatFields.map((field) => {
+      const count = results.seats[field.id];
+      const backers = count === null ? 0 : entries.filter((entry) => entry.seats[field.id] === count).length;
+      return el('tr', { className: count === null ? 'is-pending' : '' }, [
+        el('td', { className: 'num', textContent: '' }),
+        el('td', { textContent: `席次：${field.label}` }),
+        el('td', { className: 'leader', textContent: count === null ? '尚未開出' : `${count} 席` }),
+        el('td', { className: 'num', textContent: count === null ? '' : `${backers} 人猜中` }),
+        el('td', { className: 'num', textContent: `${CONFIG.points.seat} 分` }),
+      ]);
+    });
+    const table = el('table', { className: 'grid results-grid' }, [el('tbody', {}, [...rows, ...seatRows])]);
+    return [title, el('div', { className: 'table-scroll' }, [table])];
+  }
+
+  function pickCell(entry, q) {
+    const leader = results && results.picks[q.id];
+    const state = !leader ? '' : (entry.picks[q.id] === leader ? 'is-hit' : 'is-miss');
+    return el('td', { className: state, textContent: entry.picks[q.id] });
+  }
+
+  function seatCell(entry, field) {
+    const count = results ? results.seats[field.id] : null;
+    const state = count === null ? '' : (entry.seats[field.id] === count ? 'is-hit' : 'is-miss');
+    return el('td', { className: `num ${state}`, textContent: String(entry.seats[field.id]) });
+  }
+
+  function buildDashboard() {
+    const title = el('h2', { className: 'group-title', textContent: '排名與每個人的預測' });
+    title.append(el('small', { textContent: results ? `滿分 ${MAX_SCORE} 分・綠底是目前猜中` : `滿分 ${MAX_SCORE} 分・開票後開始計分` }));
+    const head = el('tr', {}, [
+      el('th', { className: 'sticky', textContent: '名次・名稱' }),
+      el('th', { className: 'num', textContent: '得分' }),
+      el('th', { className: 'num', textContent: '答對率' }),
+      ...CONFIG.questions.map((q) => el('th', { textContent: q.isHot ? `${q.city}🔥` : q.city })),
+      ...CONFIG.seatFields.map((field) => el('th', { className: 'num', textContent: field.label })),
+      el('th', { className: 'num', textContent: '時間' }),
+    ]);
+    const rows = rankEntries().map(({ entry, score, rank }) => {
+      const name = el('th', { className: 'sticky', scope: 'row' }, [
+        el('span', { className: 'rank-no', textContent: rank === null ? '–' : String(rank) }),
+        el('span', { textContent: entry.name }),
+      ]);
+      return el('tr', { className: rank === 1 && score.total > 0 ? 'is-first' : '' }, [
+        name,
+        el('td', { className: 'num score', textContent: results ? String(score.total) : '–' }),
+        el('td', { className: 'num', textContent: score.decided ? `${score.hitRate}%（${score.hitQuestions}/${score.decided}）` : '–' }),
+        ...CONFIG.questions.map((q) => pickCell(entry, q)),
+        ...CONFIG.seatFields.map((field) => seatCell(entry, field)),
+        el('td', { className: 'num', textContent: entry.time ? taipeiTime(entry.time) : '–' }),
+      ]);
+    });
+    const table = el('table', { className: 'grid dashboard' }, [el('thead', {}, [head]), el('tbody', {}, rows)]);
+    return [title, el('div', { className: 'table-scroll' }, [table])];
+  }
+
   function buildTally(q, index) {
     const total = entries.length;
-    const winner = CONFIG.results && CONFIG.results.picks && CONFIG.results.picks[q.id];
+    const leader = results && results.picks[q.id];
     const rows = q.options.map((option) => ({
       option,
       voters: entries.filter((entry) => entry.picks[q.id] === option).map((entry) => entry.name),
@@ -782,7 +910,7 @@
       const isLead = row.voters.length > 0 && row.voters.length === lead;
       return el('div', { className: `tally-row${isLead ? ' is-lead' : ''}` }, [
         el('div', { className: 'tally-head' }, [
-          el('span', { textContent: row.option === winner ? `${row.option}（當選）` : row.option }),
+          el('span', { textContent: row.option === leader ? `${row.option}（目前領先）` : row.option }),
           el('b', { textContent: `${row.voters.length} 票` }),
         ]),
         el('div', { className: 'bar' }, [fill]),
@@ -792,65 +920,143 @@
     return el('div', {}, [title, list]);
   }
 
-  function buildPerson(entry, openNames) {
-    const details = el('details', { className: 'person' });
-    details.dataset.name = entry.name;
-    details.open = openNames.has(entry.name);
-    const seatSum = CONFIG.seatFields.reduce((total, field) => total + entry.seats[field.id], 0);
-    const seatList = CONFIG.seatFields.map((field) => `${field.label} ${entry.seats[field.id]}`).join(' / ');
-    const seatText = seatSum === CONFIG.totalSeats ? seatList : `${seatList}（合計 ${seatSum}，不是 ${CONFIG.totalSeats}）`;
-    details.append(el('summary', {}, [
-      el('span', { textContent: entry.name }),
-      el('small', { textContent: entry.time ? `${seatText}・${taipeiTime(entry.time)}` : seatText }),
-    ]));
-    const list = el('dl');
-    CONFIG.questions.forEach((q) => {
-      list.append(el('dt', { textContent: q.city }), el('dd', { textContent: entry.picks[q.id] }));
-    });
-    details.append(list);
-    return details;
-  }
-
-  function buildSummary() {
-    const timed = entries.filter((entry) => entry.time);
-    const latest = timed.reduce((best, entry) => (!best || Date.parse(entry.time) > Date.parse(best.time) ? entry : best), null);
-    const text = latest
-      ? `已有 ${entries.length} 人交卷。最新一筆是 ${taipeiTime(latest.time)} 的「${latest.name}」。`
-      : `已有 ${entries.length} 人交卷。`;
-    return el('p', { className: 'message', textContent: text });
-  }
-
   function renderBoard() {
     const board = $('board');
     if (entries.length === 0) {
       board.replaceChildren(el('p', { className: 'empty', textContent: '還沒有人交卷。第一個送出的人會出現在這裡。' }));
       return;
     }
-    const openNames = new Set(Array.from(board.querySelectorAll('details[open]'), (d) => d.dataset.name));
-    const parts = [buildSummary(), ...(CONFIG.results ? buildRanking() : [])];
-    parts.push(el('h2', { className: 'group-title', textContent: '每一題的票數' }));
+    const oldTable = board.querySelector('.dashboard');
+    const scrollLeft = oldTable ? oldTable.parentElement.scrollLeft : 0;
+    const parts = [buildSummary(), ...buildDashboard(), ...buildResultsList()];
+    parts.push(el('h2', { className: 'group-title', textContent: '每一題大家選了誰' }));
     CONFIG.questions.forEach((q, index) => parts.push(buildTally(q, index)));
-    parts.push(el('h2', { className: 'group-title' }, [
-      document.createTextNode('每個人的答案'),
-      el('small', { textContent: '點名字看完整預測' }),
-    ]));
-    parts.push(el('div', { className: 'people' }, entries.map((entry) => buildPerson(entry, openNames))));
     board.replaceChildren(...parts);
+    board.querySelector('.dashboard').parentElement.scrollLeft = scrollLeft;
   }
 
-  function selectTab(name) {
+  /* ---------- host panel: update the count ---------- */
+  function buildHostForm() {
+    isHostFormBuilt = true;
+    let savedPin = '';
+    try { savedPin = sessionStorage.getItem(HOST_PIN_KEY) || ''; } catch (error) { /* type it again */ }
+    const parts = [
+      el('h2', { className: 'group-title', textContent: '更新開票結果' }),
+      el('p', { className: 'hint', textContent: '選每一題目前領先的人。還沒開出的題目留在「尚未開出」。按更新後，所有人的分數會重新計算。' }),
+      el('div', {}, [
+        el('label', { className: 'field-label', htmlFor: 'host-pin', textContent: '主辦人密碼' }),
+        el('input', { className: 'text-input', id: 'host-pin', type: 'password', autocomplete: 'off', value: savedPin }),
+      ]),
+    ];
+    CONFIG.questions.forEach((q, index) => {
+      const select = el('select', { className: 'text-input', id: `host-${q.id}` }, [
+        el('option', { value: '', textContent: '尚未開出' }),
+        ...q.options.map((option) => el('option', { value: option, textContent: option })),
+      ]);
+      select.value = (results && results.picks[q.id]) || '';
+      parts.push(el('div', { className: 'host-row' }, [
+        el('label', { htmlFor: select.id, textContent: `${index + 1}. ${q.city}${q.isHot ? ' 🔥' : ''}` }),
+        select,
+      ]));
+    });
+    parts.push(el('p', { className: 'field-label', textContent: `目前席次（共 ${CONFIG.totalSeats} 席，不確定就留空）` }));
+    parts.push(el('div', { className: 'seats' }, CONFIG.seatFields.map((field) => {
+      const input = el('input', {
+        className: 'text-input', id: `host-seat-${field.id}`, type: 'number',
+        inputMode: 'numeric', min: 0, max: CONFIG.totalSeats, step: 1,
+      });
+      const count = results ? results.seats[field.id] : null;
+      if (count !== null) input.value = count;
+      const seat = el('div', { className: 'seat' }, [
+        el('label', { htmlFor: input.id, textContent: `${field.label}（席）` }),
+        input,
+      ]);
+      seat.dataset.seat = field.id;
+      return seat;
+    })));
+    const finalBox = el('input', { type: 'checkbox', id: 'host-final' });
+    finalBox.checked = Boolean(results && results.isFinal);
+    parts.push(el('label', { className: 'check', htmlFor: 'host-final' }, [finalBox, document.createTextNode(' 開票完成，這是最終結果')]));
+    parts.push(el('div', { id: 'host-message', role: 'status' }));
+    parts.push(el('button', { className: 'submit', id: 'host-submit', type: 'submit', textContent: '更新開票結果' }));
+    const form = $('host-form');
+    form.replaceChildren(...parts);
+    form.addEventListener('submit', onHostSubmit);
+  }
+
+  function showHostMessage(text, kind) {
+    const box = $('host-message');
+    box.className = text ? `message is-${kind}` : '';
+    box.textContent = text;
+  }
+
+  function collectResults() {
+    const picks = {};
+    CONFIG.questions.forEach((q) => {
+      const value = $(`host-${q.id}`).value;
+      if (value) picks[q.id] = value;
+    });
+    const seats = {};
+    for (const field of CONFIG.seatFields) {
+      const raw = $(`host-seat-${field.id}`).value.trim();
+      const count = raw === '' ? null : Number(raw);
+      if (count !== null && (!Number.isInteger(count) || count < 0 || count > CONFIG.totalSeats)) {
+        return { error: `「${field.label}」席次請填 0 到 ${CONFIG.totalSeats} 的整數` };
+      }
+      seats[field.id] = count;
+    }
+    return { results: { picks, seats, isFinal: $('host-final').checked } };
+  }
+
+  async function onHostSubmit(event) {
+    event.preventDefault();
+    const pin = $('host-pin').value.trim();
+    if (!pin) {
+      showHostMessage('請輸入主辦人密碼', 'error');
+      return;
+    }
+    const collected = collectResults();
+    if (collected.error) {
+      showHostMessage(collected.error, 'error');
+      return;
+    }
+    const button = $('host-submit');
+    button.disabled = true;
+    button.textContent = '更新中…';
     try {
-      history.replaceState(null, '', name === 'board' ? '#board' : window.location.pathname + window.location.search);
-    } catch (error) { /* the address bar is cosmetic here */ }
-    ['vote', 'board'].forEach((key) => {
-      $(`tab-${key}`).setAttribute('aria-selected', String(key === name));
+      showData(await postJson(CONFIG.countUrl, { pin, results: collected.results }));
+      lastWriteAt = Date.now();
+      try { sessionStorage.setItem(HOST_PIN_KEY, pin); } catch (error) { /* type it again next time */ }
+      const decided = Object.keys(collected.results.picks).length;
+      showHostMessage(`已更新。目前開出 ${decided}/${CONFIG.questions.length} 題，分數已重新計算。`, 'ok');
+    } catch (submitError) {
+      showHostMessage(`${submitError.message}。開票結果沒有更新。`, 'error');
+    } finally {
+      button.disabled = false;
+      button.textContent = '更新開票結果';
+    }
+  }
+
+  /* ---------- views ---------- */
+  const VIEWS = ['vote', 'board', 'host'];
+  const viewFromHash = () => VIEWS.find((view) => window.location.hash === `#${view}`) || null;
+
+  function selectTab(name) {
+    VIEWS.forEach((key) => {
+      const tab = $(`tab-${key}`);
+      if (tab) tab.setAttribute('aria-selected', String(key === name));
       $(`panel-${key}`).hidden = key !== name;
     });
+    document.querySelector('.wrap').classList.toggle('is-wide', name === 'board');
+    if (name === 'host' && hasLoadedEntries && !isHostFormBuilt) buildHostForm();
+    try {
+      history.replaceState(null, '', name === 'vote' ? window.location.pathname + window.location.search : `#${name}`);
+    } catch (error) { /* the address bar is cosmetic here */ }
   }
 
   /* ---------- start ---------- */
   $('lede').textContent = '每一題圈一個你覺得會當選的人，再猜全台 22 縣市的席次。按「確定預測」就算交卷，到「大家的預測」可以看所有人的答案。截止前可以用同一個名字再送一次來修改。';
-  $('foot').textContent = '名單每 20 秒更新一次。同一個名字以最後一次送出為準。';
+  $('foot').textContent = '名單與開票結果每 20 秒更新一次。同一個名字以最後一次送出為準。';
 
   buildForm();
   fillForm(loadDraft());
@@ -863,12 +1069,13 @@
   $('tabs').hidden = false;
   $('tab-vote').addEventListener('click', () => selectTab('vote'));
   $('tab-board').addEventListener('click', () => selectTab('board'));
-  if (!isOpenNow() || window.location.hash === '#board') selectTab('board');
+  selectTab(viewFromHash() || (isOpenNow() ? 'vote' : 'board'));
+  window.addEventListener('hashchange', () => { if (viewFromHash()) selectTab(viewFromHash()); });
   refreshEntries().catch((error) => {
     $('board').replaceChildren(el('p', { className: 'message is-error', textContent: `${error.message}。請重新整理頁面。` }));
   });
   setInterval(() => {
-    if (document.hidden || isSubmitting) return;
+    if (document.hidden || isSubmitting || Date.now() - lastWriteAt < QUIET_AFTER_WRITE_MS) return;
     refreshEntries().catch(() => { /* keep the last good list; the next tick retries */ });
   }, REFRESH_MS);
 
