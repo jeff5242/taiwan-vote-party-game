@@ -1,0 +1,467 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>2026 九合一開票預測｜戰況</title>
+<meta name="description" content="大家的預測與目前開票結果的比對，分數即時計算。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@900&display=swap">
+<style>
+  /* Layout: a scoreboard. One page per question group; the count's current leaders sit in the top row of each table. */
+  :root {
+    --paper: #f3f1ec;
+    --sheet: #fffefb;
+    --ink: #1c1d22;
+    --ink-soft: #5d5f6a;
+    --line: #d5d1c6;
+    --stamp: #c8102e;
+    --ok: #1b7a3d;
+    --hit-wash: #e2f3e7;
+    --lead-wash: #fbf3d6;
+    --font-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    --font-display: "Noto Serif TC", "PingFang TC", serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #15161a;
+      --sheet: #1f2026;
+      --ink: #ecebe6;
+      --ink-soft: #a3a5b0;
+      --line: #383a44;
+      --stamp: #ff5a6e;
+      --ok: #5cc481;
+      --hit-wash: #1d3526;
+      --lead-wash: #3a3320;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.5 var(--font-body); }
+  h1, h2, p { margin: 0; }
+  .wrap {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding-block: 18px 48px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .masthead { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 20px; }
+  h1 { font: 900 clamp(24px, 5vw, 36px)/1.15 var(--font-display); letter-spacing: 0.02em; }
+  .masthead a { color: var(--ink); font-weight: 700; }
+
+  .status { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { padding: 6px 12px; border: 1.5px solid var(--ink); background: var(--sheet); font-weight: 700; font-variant-numeric: tabular-nums; }
+  .chip.is-live { border-color: var(--stamp); color: var(--stamp); }
+  .chip.is-final { background: var(--ink); color: var(--paper); }
+  .chip.is-quiet { border-color: var(--line); color: var(--ink-soft); font-weight: 500; }
+
+  .pager { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+  .pages { display: flex; flex: 1 1 320px; border: 2px solid var(--ink); }
+  .page-tab { flex: 1; padding: 12px 6px; border: 0; background: var(--sheet); color: var(--ink-soft); font: 700 16px var(--font-body); cursor: pointer; }
+  .page-tab + .page-tab { border-left: 1px solid var(--line); }
+  .page-tab[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+  .step { padding: 0 16px; min-height: 48px; border: 2px solid var(--ink); background: var(--sheet); color: var(--ink); font: 700 16px var(--font-body); cursor: pointer; }
+  .auto { display: flex; align-items: center; gap: 8px; padding: 0 12px; border: 2px solid var(--line); background: var(--sheet); font-weight: 700; cursor: pointer; }
+  .auto input { width: 20px; height: 20px; }
+  .page-tab:focus-visible, .step:focus-visible, .auto:focus-within { outline: 3px solid var(--stamp); outline-offset: 2px; }
+
+  .sheet { background: var(--sheet); border: 1px solid var(--line); padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .page-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font: 900 22px var(--font-display); padding-bottom: 6px; border-bottom: 1px solid var(--ink); }
+  .page-title small { font: 500 14px var(--font-body); color: var(--ink-soft); }
+  .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table { border-collapse: collapse; width: 100%; font-size: 16px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  thead th { background: var(--ink); color: var(--paper); font-weight: 700; border-bottom: 0; vertical-align: bottom; }
+  thead th small { display: block; font-weight: 500; font-size: 12px; opacity: 0.8; }
+  .num { text-align: right; }
+  .sticky { position: sticky; left: 0; z-index: 1; background: var(--sheet); border-right: 1px solid var(--line); }
+  thead .sticky { background: var(--ink); }
+  tr.lead-row > * { background: var(--lead-wash); font-weight: 900; border-bottom: 2px solid var(--ink); }
+  tr.lead-row .is-pending { font-weight: 500; color: var(--ink-soft); }
+  tbody th { font-weight: 700; }
+  .rank-no { display: inline-block; min-width: 1.5em; margin-right: 6px; font: 900 20px var(--font-display); }
+  .total { font-weight: 900; font-size: 20px; }
+  .is-hit { background: var(--hit-wash); color: var(--ok); font-weight: 700; }
+  .is-miss { color: var(--ink-soft); }
+  tr.is-first .rank-no, tr.is-first .total { color: var(--stamp); }
+  .empty, .note { color: var(--ink-soft); }
+  .error { padding: 12px 14px; border-left: 4px solid var(--stamp); color: var(--stamp); font-weight: 500; background: var(--paper); }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="masthead">
+    <h1>開票預測戰況</h1>
+    <a href="./">回投票頁</a>
+  </header>
+
+  <div class="status" id="status" aria-live="polite"><span class="chip is-quiet">讀取中…</span></div>
+
+  <nav class="pager" aria-label="換頁">
+    <button class="step" id="prev" type="button" aria-label="上一頁">‹ 上一頁</button>
+    <div class="pages" id="pages" role="tablist"></div>
+    <button class="step" id="next" type="button" aria-label="下一頁">下一頁 ›</button>
+    <label class="auto" for="auto"><input type="checkbox" id="auto"> 自動換頁</label>
+  </nav>
+
+  <section class="sheet" id="page" aria-live="polite"><p class="empty">讀取中…</p></section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const OTHER = '其他';
+  // Keep questions in sync with index.html and vercel/lib/ballot.js.
+  const CONFIG = Object.freeze({
+    apiUrl: 'https://taiwan-vote-game.vercel.app/api/votes',
+    votesUrl: 'votes.json',
+    totalSeats: 22,
+    points: { metro: 10, hot: 20, focus: 20, seat: 30 },
+    questions: [
+      { id: 'q1', group: 'metro', city: '台北市', options: ['蔣萬安', '沈伯洋', OTHER], isHot: false },
+      { id: 'q2', group: 'metro', city: '新北市', options: ['李四川', '蘇巧慧', OTHER], isHot: true },
+      { id: 'q3', group: 'metro', city: '桃園市', options: ['張善政', '黃世杰', OTHER], isHot: false },
+      { id: 'q4', group: 'metro', city: '台中市', options: ['江啟臣', '何欣純', OTHER], isHot: true },
+      { id: 'q5', group: 'metro', city: '台南市', options: ['陳亭妃', '謝龍介', OTHER], isHot: false },
+      { id: 'q6', group: 'metro', city: '高雄市', options: ['賴瑞隆', '柯志恩', OTHER], isHot: true },
+      { id: 'q7', group: 'focus', city: '基隆市', options: ['謝國樑', '童子瑋', OTHER], isHot: false },
+      { id: 'q8', group: 'focus', city: '新竹市', options: ['高虹安', '莊競程', '何志勇'], isHot: false },
+      { id: 'q9', group: 'focus', city: '新竹縣', options: ['徐欣瑩', '鄭朝方', '朱定瑀'], isHot: false },
+      { id: 'q10', group: 'focus', city: '彰化縣', options: ['魏平政', '陳素月', '邱建富', '陳重嘉'], isHot: false },
+      { id: 'q11', group: 'focus', city: '嘉義市', options: ['張啓楷', '王美惠', OTHER], isHot: false },
+      { id: 'q12', group: 'focus', city: '宜蘭縣', options: ['吳宗憲', '林國漳', OTHER], isHot: false },
+      { id: 'q13', group: 'focus', city: '花蓮縣', options: ['游淑貞', '魏嘉賢', '張峻', '羅佩秦'], isHot: false },
+    ],
+    seatFields: [
+      { id: 'blue', label: '藍' },
+      { id: 'green', label: '綠' },
+      { id: 'other', label: '白及無黨' },
+    ],
+    pages: [
+      { id: 'metro', title: '六都', note: '每題 10 分，🔥 激戰題 20 分' },
+      { id: 'focus', title: '焦點縣市', note: '每題 20 分' },
+      { id: 'seats', title: '總席次', note: '每猜對一項 30 分' },
+    ],
+  });
+
+  const MAX_NAME_LENGTH = 20;
+  const REFRESH_MS = 20000;
+  const AUTO_PAGE_MS = 15000;
+
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props = {}, children = []) => {
+    const node = Object.assign(document.createElement(tag), props);
+    children.forEach((child) => node.append(child));
+    return node;
+  };
+  const taipeiTime = (iso) =>
+    new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false })
+      .format(new Date(iso));
+
+  let entries = [];
+  let results = null;
+  let hasLoaded = false;
+  let loadError = '';
+  let pageIndex = Math.max(0, CONFIG.pages.findIndex((page) => window.location.hash === `#${page.id}`));
+  let autoTimer = null;
+
+  /* ---------- data ---------- */
+  function toEntry(raw) {
+    if (!raw || typeof raw.name !== 'string' || !raw.picks || !raw.seats) return null;
+    const name = raw.name.replace(/\s+/g, ' ').trim();
+    if (!name || [...name].length > MAX_NAME_LENGTH) return null;
+    const picks = {};
+    for (const q of CONFIG.questions) {
+      if (typeof raw.picks[q.id] !== 'string' || !q.options.includes(raw.picks[q.id])) return null;
+      picks[q.id] = raw.picks[q.id];
+    }
+    const seats = {};
+    for (const field of CONFIG.seatFields) {
+      if (!Number.isInteger(raw.seats[field.id])) return null;
+      seats[field.id] = raw.seats[field.id];
+    }
+    const hasTime = typeof raw.time === 'string' && !Number.isNaN(Date.parse(raw.time));
+    return { name, picks, seats, time: hasTime ? raw.time : null };
+  }
+
+  function latestEntries(rows) {
+    const byName = new Map();
+    rows.map(toEntry).filter(Boolean).forEach((entry) => {
+      byName.delete(entry.name);
+      byName.set(entry.name, entry);
+    });
+    return [...byName.values()];
+  }
+
+  /** Keeps only leaders that are real options and seat counts that are whole numbers. */
+  function cleanResults(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const rawPicks = raw.picks && typeof raw.picks === 'object' ? raw.picks : {};
+    const rawSeats = raw.seats && typeof raw.seats === 'object' ? raw.seats : {};
+    const picks = {};
+    CONFIG.questions.forEach((q) => {
+      if (typeof rawPicks[q.id] === 'string' && q.options.includes(rawPicks[q.id])) picks[q.id] = rawPicks[q.id];
+    });
+    const seats = {};
+    CONFIG.seatFields.forEach((field) => {
+      seats[field.id] = Number.isInteger(rawSeats[field.id]) ? rawSeats[field.id] : null;
+    });
+    const hasTime = typeof raw.updatedAt === 'string' && !Number.isNaN(Date.parse(raw.updatedAt));
+    const hasAny = Object.keys(picks).length > 0 || Object.values(seats).some((count) => count !== null);
+    return hasAny ? { picks, seats, isFinal: raw.isFinal === true, updatedAt: hasTime ? raw.updatedAt : null } : null;
+  }
+
+  async function fetchData() {
+    try {
+      const response = await fetch(CONFIG.apiUrl, { cache: 'no-store' });
+      const body = await response.json();
+      if (body && body.success && Array.isArray(body.data.entries)) return body.data;
+    } catch (error) { /* fall back to the copy served with this page */ }
+    const response = await fetch(`${CONFIG.votesUrl}?_=${Date.now()}`, { cache: 'no-store' });
+    if (!response.ok) throw new Error('讀不到預測紀錄');
+    const data = await response.json();
+    if (!data || !Array.isArray(data.entries)) throw new Error('預測紀錄的格式錯誤');
+    return data;
+  }
+
+  async function refresh() {
+    try {
+      const data = await fetchData();
+      entries = latestEntries(data.entries);
+      results = cleanResults(data.results);
+      hasLoaded = true;
+      loadError = '';
+    } catch (error) {
+      loadError = hasLoaded ? '連線中斷，畫面是上一次的資料' : `${error.message}。請重新整理頁面。`;
+    }
+    render();
+  }
+
+  /* ---------- scoring ---------- */
+  const questionPoints = (q) => {
+    if (q.group === 'focus') return CONFIG.points.focus;
+    return q.isHot ? CONFIG.points.hot : CONFIG.points.metro;
+  };
+  const groupQuestions = (groupId) => CONFIG.questions.filter((q) => q.group === groupId);
+  const leaderOf = (q) => (results ? results.picks[q.id] : undefined);
+  const seatResult = (field) => (results ? results.seats[field.id] : null);
+
+  const isQuestionHit = (entry, q) => Boolean(leaderOf(q)) && entry.picks[q.id] === leaderOf(q);
+  const isSeatHit = (entry, field) => seatResult(field) !== null && entry.seats[field.id] === seatResult(field);
+
+  /** Points per page plus the running total for one ballot, against the count so far. */
+  function scoreEntry(entry) {
+    const sumQuestions = (groupId) =>
+      groupQuestions(groupId).filter((q) => isQuestionHit(entry, q)).reduce((sum, q) => sum + questionPoints(q), 0);
+    const byPage = {
+      metro: sumQuestions('metro'),
+      focus: sumQuestions('focus'),
+      seats: CONFIG.seatFields.filter((field) => isSeatHit(entry, field)).length * CONFIG.points.seat,
+    };
+    const decided = CONFIG.questions.filter((q) => leaderOf(q));
+    const hits = decided.filter((q) => isQuestionHit(entry, q)).length;
+    return {
+      byPage,
+      total: byPage.metro + byPage.focus + byPage.seats,
+      hits,
+      decided: decided.length,
+      hitRate: decided.length ? Math.round((hits / decided.length) * 100) : 0,
+    };
+  }
+
+  /** Ranked rows; equal totals share a rank. Before any result the order is the order of arrival. */
+  function rankEntries() {
+    const scored = entries.map((entry) => ({ entry, score: scoreEntry(entry) }));
+    if (!results) return scored.map((item) => ({ ...item, rank: null }));
+    const sorted = [...scored].sort((a, b) => b.score.total - a.score.total || b.score.hitRate - a.score.hitRate);
+    return sorted.map((item) => ({
+      ...item,
+      rank: sorted.findIndex((other) => other.score.total === item.score.total) + 1,
+    }));
+  }
+
+  const MAX_SCORE = CONFIG.questions.reduce((sum, q) => sum + questionPoints(q), 0)
+    + CONFIG.seatFields.length * CONFIG.points.seat;
+
+  /* ---------- rendering ---------- */
+  function renderStatus() {
+    const chips = [];
+    if (loadError) chips.push(el('span', { className: 'chip is-live', textContent: loadError }));
+    if (hasLoaded) {
+      const decided = CONFIG.questions.filter((q) => leaderOf(q)).length;
+      if (!results) chips.push(el('span', { className: 'chip', textContent: '尚未開票' }));
+      else if (results.isFinal) chips.push(el('span', { className: 'chip is-final', textContent: '開票完成' }));
+      else chips.push(el('span', { className: 'chip is-live', textContent: '開票中' }));
+      chips.push(el('span', { className: 'chip', textContent: `已開出 ${decided}/${CONFIG.questions.length} 題` }));
+      chips.push(el('span', { className: 'chip', textContent: `${entries.length} 人參賽` }));
+      if (results && results.updatedAt) {
+        chips.push(el('span', { className: 'chip is-quiet', textContent: `開票結果 ${taipeiTime(results.updatedAt)} 更新` }));
+      }
+      chips.push(el('span', { className: 'chip is-quiet', textContent: `滿分 ${MAX_SCORE} 分` }));
+    }
+    $('status').replaceChildren(...chips);
+  }
+
+  function nameCell(entry, rank) {
+    return el('th', { className: 'sticky', scope: 'row' }, [
+      el('span', { className: 'rank-no', textContent: rank === null ? '–' : String(rank) }),
+      el('span', { textContent: entry.name }),
+    ]);
+  }
+
+  function scoreCells(score, pageId) {
+    return [
+      el('td', { className: 'num total', textContent: results ? String(score.total) : '–' }),
+      el('td', { className: 'num', textContent: results ? String(score.byPage[pageId]) : '–' }),
+    ];
+  }
+
+  const hitClass = (isDecided, isHit) => (!isDecided ? '' : (isHit ? 'is-hit' : 'is-miss'));
+
+  function headRow(columns) {
+    return el('tr', {}, [
+      el('th', { className: 'sticky', textContent: '名次・名稱' }),
+      el('th', { className: 'num', textContent: '目前得分' }),
+      el('th', { className: 'num', textContent: '本頁得分' }),
+      ...columns,
+    ]);
+  }
+
+  function leadRow(cells) {
+    return el('tr', { className: 'lead-row' }, [
+      el('th', { className: 'sticky', scope: 'row', textContent: results && results.isFinal ? '當選' : '目前領先' }),
+      el('td', {}),
+      el('td', {}),
+      ...cells,
+    ]);
+  }
+
+  function buildQuestionTable(pageId) {
+    const questions = groupQuestions(pageId);
+    const head = headRow(questions.map((q) => {
+      const th = el('th', { textContent: q.isHot ? `${q.city} 🔥` : q.city });
+      th.append(el('small', { textContent: `${questionPoints(q)} 分` }));
+      return th;
+    }));
+    const lead = leadRow(questions.map((q) =>
+      el('td', { className: leaderOf(q) ? '' : 'is-pending', textContent: leaderOf(q) || '尚未開出' })));
+    const rows = rankEntries().map(({ entry, score, rank }) =>
+      el('tr', { className: rank === 1 && score.total > 0 ? 'is-first' : '' }, [
+        nameCell(entry, rank),
+        ...scoreCells(score, pageId),
+        ...questions.map((q) => el('td', {
+          className: hitClass(Boolean(leaderOf(q)), isQuestionHit(entry, q)),
+          textContent: entry.picks[q.id],
+        })),
+      ]));
+    return el('table', {}, [el('thead', {}, [head]), el('tbody', {}, [lead, ...rows])]);
+  }
+
+  function buildSeatTable() {
+    const head = headRow([
+      ...CONFIG.seatFields.map((field) => {
+        const th = el('th', { className: 'num', textContent: field.label });
+        th.append(el('small', { textContent: `${CONFIG.points.seat} 分` }));
+        return th;
+      }),
+      el('th', { className: 'num', textContent: '答對率' }),
+      el('th', { className: 'num', textContent: '投票時間' }),
+    ]);
+    const lead = leadRow([
+      ...CONFIG.seatFields.map((field) => el('td', {
+        className: `num ${seatResult(field) === null ? 'is-pending' : ''}`,
+        textContent: seatResult(field) === null ? '尚未開出' : `${seatResult(field)} 席`,
+      })),
+      el('td', {}),
+      el('td', {}),
+    ]);
+    const rows = rankEntries().map(({ entry, score, rank }) => {
+      const seatSum = CONFIG.seatFields.reduce((total, field) => total + entry.seats[field.id], 0);
+      return el('tr', { className: rank === 1 && score.total > 0 ? 'is-first' : '' }, [
+        nameCell(entry, rank),
+        ...scoreCells(score, 'seats'),
+        ...CONFIG.seatFields.map((field) => el('td', {
+          className: `num ${hitClass(seatResult(field) !== null, isSeatHit(entry, field))}`,
+          textContent: String(entry.seats[field.id]),
+        })),
+        el('td', { className: 'num', textContent: score.decided ? `${score.hitRate}%（${score.hits}/${score.decided} 題）` : '–' }),
+        el('td', {
+          className: 'num',
+          textContent: `${entry.time ? taipeiTime(entry.time) : '–'}${seatSum === CONFIG.totalSeats ? '' : `（席次合計 ${seatSum}）`}`,
+        }),
+      ]);
+    });
+    return el('table', {}, [el('thead', {}, [head]), el('tbody', {}, [lead, ...rows])]);
+  }
+
+  function renderPage() {
+    const page = CONFIG.pages[pageIndex];
+    const title = el('h2', { className: 'page-title', textContent: page.title });
+    title.append(el('small', { textContent: `${page.note}・第 ${pageIndex + 1}/${CONFIG.pages.length} 頁` }));
+    if (!hasLoaded) {
+      $('page').replaceChildren(title, el('p', { className: loadError ? 'error' : 'empty', textContent: loadError || '讀取中…' }));
+      return;
+    }
+    if (entries.length === 0) {
+      $('page').replaceChildren(title, el('p', { className: 'empty', textContent: '還沒有人交卷。' }));
+      return;
+    }
+    const table = page.id === 'seats' ? buildSeatTable() : buildQuestionTable(page.id);
+    const note = results
+      ? '綠底是目前猜中。「目前得分」是三頁加總，「本頁得分」只算這一頁。'
+      : '開票結果更新後，這裡會標出猜中的格子並開始計分。';
+    $('page').replaceChildren(title, el('div', { className: 'table-scroll' }, [table]), el('p', { className: 'note', textContent: note }));
+  }
+
+  function renderTabs() {
+    $('pages').querySelectorAll('.page-tab').forEach((tab, index) => {
+      tab.setAttribute('aria-selected', String(index === pageIndex));
+    });
+  }
+
+  function render() {
+    renderStatus();
+    renderTabs();
+    renderPage();
+  }
+
+  /* ---------- paging ---------- */
+  function goTo(index) {
+    pageIndex = (index + CONFIG.pages.length) % CONFIG.pages.length;
+    try { history.replaceState(null, '', `#${CONFIG.pages[pageIndex].id}`); } catch (error) { /* cosmetic */ }
+    render();
+  }
+
+  function setAuto(isOn) {
+    clearInterval(autoTimer);
+    autoTimer = isOn ? setInterval(() => goTo(pageIndex + 1), AUTO_PAGE_MS) : null;
+  }
+
+  $('pages').replaceChildren(...CONFIG.pages.map((page, index) => {
+    const tab = el('button', { className: 'page-tab', type: 'button', role: 'tab', textContent: page.title });
+    tab.addEventListener('click', () => goTo(index));
+    return tab;
+  }));
+  $('prev').addEventListener('click', () => goTo(pageIndex - 1));
+  $('next').addEventListener('click', () => goTo(pageIndex + 1));
+  $('auto').addEventListener('change', (event) => setAuto(event.target.checked));
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowRight') goTo(pageIndex + 1);
+    if (event.key === 'ArrowLeft') goTo(pageIndex - 1);
+  });
+
+  render();
+  refresh();
+  setInterval(() => { if (!document.hidden) refresh(); }, REFRESH_MS);
+})();
+</script>
+</body>
+</html>

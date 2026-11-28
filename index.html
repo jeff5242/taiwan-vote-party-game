@@ -1038,6 +1038,8 @@
   }
 
   /* ---------- views ---------- */
+  const BOARD_URL = 'board.html';
+  const openBoard = () => { window.location.href = BOARD_URL; };
   const VIEWS = ['vote', 'board', 'host'];
   const viewFromHash = () => VIEWS.find((view) => window.location.hash === `#${view}`) || null;
 
@@ -1055,7 +1057,7 @@
   }
 
   /* ---------- start ---------- */
-  $('lede').textContent = '每一題圈一個你覺得會當選的人，再猜全台 22 縣市的席次。按「確定預測」就算交卷，到「大家的預測」可以看所有人的答案。截止前可以用同一個名字再送一次來修改。';
+  $('lede').textContent = '每一題圈一個你覺得會當選的人，再猜全台 22 縣市的席次。按「確定預測」就算交卷，到「大家的預測」可以看所有人的答案與戰況。截止前可以用同一個名字再送一次來修改。';
   $('foot').textContent = '名單與開票結果每 20 秒更新一次。同一個名字以最後一次送出為準。';
 
   buildForm();
@@ -1068,9 +1070,14 @@
 
   $('tabs').hidden = false;
   $('tab-vote').addEventListener('click', () => selectTab('vote'));
-  $('tab-board').addEventListener('click', () => selectTab('board'));
-  selectTab(viewFromHash() || (isOpenNow() ? 'vote' : 'board'));
-  window.addEventListener('hashchange', () => { if (viewFromHash()) selectTab(viewFromHash()); });
+  $('tab-board').addEventListener('click', openBoard);
+  const startView = viewFromHash() || (isOpenNow() ? 'vote' : 'board');
+  if (startView === 'board') openBoard();
+  else selectTab(startView);
+  window.addEventListener('hashchange', () => {
+    if (viewFromHash() === 'board') openBoard();
+    else if (viewFromHash()) selectTab(viewFromHash());
+  });
   refreshEntries().catch((error) => {
     $('board').replaceChildren(el('p', { className: 'message is-error', textContent: `${error.message}。請重新整理頁面。` }));
   });
