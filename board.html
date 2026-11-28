@@ -92,7 +92,30 @@
   .is-hit { background: var(--hit-wash); color: var(--ok); font-weight: 700; }
   .is-miss { color: var(--ink-soft); }
   tr.is-first .rank-no, tr.is-first .total { color: var(--stamp); }
+  .short { display: none; }
   .empty, .note { color: var(--ink-soft); }
+  @media (max-width: 700px) {
+    .long { display: none; }
+    .short { display: inline; }
+    .wrap { padding-left: max(6px, env(safe-area-inset-left, 0px)); padding-right: max(6px, env(safe-area-inset-right, 0px)); gap: 10px; }
+    .sheet { padding: 8px 4px; }
+    .page-title { font-size: 18px; padding-inline: 4px; }
+    .note { padding-inline: 4px; font-size: 13px; }
+    .chip { padding: 4px 8px; font-size: 13px; }
+    .step { display: none; }
+    .auto { min-height: 44px; font-size: 14px; }
+    .page-tab { font-size: 14px; padding: 10px 2px; }
+    table { table-layout: fixed; font-size: min(13px, 2.85vw); }
+    th, td { padding: 7px 1px; white-space: normal; word-break: break-all; text-align: center; }
+    .num { text-align: center; }
+    .col-name { width: 15%; }
+    .col-score { width: 8%; }
+    .sticky { position: static; }
+    .rank-no { min-width: 0; margin-right: 2px; font-size: 1.15em; }
+    .total { font-size: 1.15em; }
+    thead th small, tr.lead-row small { font-size: 0.85em; }
+    tr.lead-row small .short { white-space: pre-line; word-break: keep-all; }
+  }
   .error { padding: 12px 14px; border-left: 4px solid var(--stamp); color: var(--stamp); font-weight: 500; background: var(--paper); }
 </style>
 </head>
@@ -165,6 +188,11 @@
     children.forEach((child) => node.append(child));
     return node;
   };
+  /** A label with a full form for wide screens and a short form for phones (CSS shows one). */
+  const dual = (long, short) => [el('span', { className: 'long', textContent: long }), el('span', { className: 'short', textContent: short })];
+  const SHORT_CITY = { q8: '竹市', q9: '竹縣', q11: '嘉市' };
+  const shortCity = (q) => SHORT_CITY[q.id] || q.city.slice(0, 2);
+  const SHORT_SEAT = { other: '白/無' };
   const taipeiTime = (iso) =>
     new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false })
       .format(new Date(iso));
@@ -355,43 +383,43 @@
 
   function headRow(columns) {
     return el('tr', {}, [
-      el('th', { className: 'sticky', textContent: '名次・名稱' }),
-      el('th', { className: 'num', textContent: '目前得分' }),
-      el('th', { className: 'num', textContent: '本頁得分' }),
+      el('th', { className: 'sticky col-name' }, dual('名次・名稱', '名稱')),
+      el('th', { className: 'num col-score' }, dual('目前得分', '總分')),
+      el('th', { className: 'num col-score' }, dual('本頁得分', '本頁')),
       ...columns,
     ]);
   }
 
   function leadRow(cells, liveLabel = '目前領先', finalLabel = '當選') {
     return el('tr', { className: 'lead-row' }, [
-      el('th', { className: 'sticky', scope: 'row', textContent: results && results.isFinal ? finalLabel : liveLabel }),
+      el('th', { className: 'sticky', scope: 'row' }, dual(results && results.isFinal ? finalLabel : liveLabel, (results && results.isFinal ? finalLabel : liveLabel).slice(-2))),
       el('td', {}),
       el('td', {}),
       ...cells,
     ]);
   }
 
-  /** "52.31%・開出 35%" for one question, from the live count; empty when there is no live data. */
+  /** Vote share and stations counted for one question, from the live count; null when there is no live data. */
   function progressText(q) {
     const info = progress[q.id];
-    if (!info || !Number.isFinite(info.total) || info.total <= 0) return '';
-    const opened = `開出 ${Math.floor((info.sent / info.total) * 100)}%`;
-    if (!info.leader || !Number.isFinite(info.rate)) return opened;
+    if (!info || !Number.isFinite(info.total) || info.total <= 0) return null;
+    const percent = Math.floor((info.sent / info.total) * 100);
+    if (!info.leader || !Number.isFinite(info.rate)) return { long: `開出 ${percent}%`, short: `開${percent}%` };
     const who = leaderOf(q) === info.leader ? '' : `${String(info.leader).slice(0, 12)} `;
-    return `${who}${info.rate.toFixed(2)}%・${opened}`;
+    return { long: `${who}${info.rate.toFixed(2)}%・開出 ${percent}%`, short: `${Math.round(info.rate)}%\n開${percent}%` };
   }
 
   function buildQuestionTable(pageId) {
     const questions = groupQuestions(pageId);
     const head = headRow(questions.map((q) => {
-      const th = el('th', { textContent: q.isHot ? `${q.city} 🔥` : q.city });
-      th.append(el('small', { textContent: `${questionPoints(q)} 分` }));
+      const th = el('th', {}, dual(q.isHot ? `${q.city} 🔥` : q.city, q.isHot ? `${shortCity(q)}🔥` : shortCity(q)));
+      th.append(el('small', { textContent: `${questionPoints(q)}分` }));
       return th;
     }));
     const lead = leadRow(questions.map((q) => {
-      const cell = el('td', { className: leaderOf(q) ? '' : 'is-pending', textContent: leaderOf(q) || '尚未開出' });
+      const cell = el('td', { className: leaderOf(q) ? '' : 'is-pending', textContent: leaderOf(q) || '未開' });
       const detail = progressText(q);
-      if (detail) cell.append(el('small', { textContent: detail }));
+      if (detail) cell.append(el('small', {}, dual(detail.long, detail.short)));
       return cell;
     }));
     const rows = rankEntries().map(({ entry, score, rank }) =>
@@ -409,17 +437,17 @@
   function buildSeatTable() {
     const head = headRow([
       ...CONFIG.seatFields.map((field) => {
-        const th = el('th', { className: 'num', textContent: field.label });
-        th.append(el('small', { textContent: `${CONFIG.points.seat} 分` }));
+        const th = el('th', { className: 'num' }, dual(field.label, SHORT_SEAT[field.id] || field.label));
+        th.append(el('small', { textContent: `${CONFIG.points.seat}分` }));
         return th;
       }),
-      el('th', { className: 'num', textContent: '答對率' }),
-      el('th', { className: 'num', textContent: '投票時間' }),
+      el('th', { className: 'num' }, dual('答對率', '答對')),
+      el('th', { className: 'num' }, dual('投票時間', '時間')),
     ]);
     const lead = leadRow([
       ...CONFIG.seatFields.map((field) => el('td', {
         className: `num ${seatResult(field) === null ? 'is-pending' : ''}`,
-        textContent: seatResult(field) === null ? '尚未開出' : `${seatResult(field)} 席`,
+        textContent: seatResult(field) === null ? '未開' : `${seatResult(field)} 席`,
       })),
       el('td', {}),
       el('td', {}),
@@ -433,11 +461,13 @@
           className: `num ${hitClass(seatResult(field) !== null, isSeatHit(entry, field))}`,
           textContent: String(entry.seats[field.id]),
         })),
-        el('td', { className: 'num', textContent: score.decided ? `${score.hitRate}%（${score.hits}/${score.decided} 題）` : '–' }),
-        el('td', {
-          className: 'num',
-          textContent: `${entry.time ? taipeiTime(entry.time) : '–'}${seatSum === CONFIG.totalSeats ? '' : `（席次合計 ${seatSum}）`}`,
-        }),
+        el('td', { className: 'num' }, score.decided
+          ? dual(`${score.hitRate}%（${score.hits}/${score.decided} 題）`, `${score.hitRate}%`)
+          : [document.createTextNode('–')]),
+        el('td', { className: 'num' }, dual(
+          `${entry.time ? taipeiTime(entry.time) : '–'}${seatSum === CONFIG.totalSeats ? '' : `（席次合計 ${seatSum}）`}`,
+          entry.time ? taipeiTime(entry.time) : '–',
+        )),
       ]);
     });
     return el('table', {}, [el('thead', {}, [head]), el('tbody', {}, [lead, ...rows])]);
