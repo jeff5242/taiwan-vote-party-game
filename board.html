@@ -335,9 +335,9 @@
     ]);
   }
 
-  function leadRow(cells) {
+  function leadRow(cells, liveLabel = '目前領先', finalLabel = '當選') {
     return el('tr', { className: 'lead-row' }, [
-      el('th', { className: 'sticky', scope: 'row', textContent: results && results.isFinal ? '當選' : '目前領先' }),
+      el('th', { className: 'sticky', scope: 'row', textContent: results && results.isFinal ? finalLabel : liveLabel }),
       el('td', {}),
       el('td', {}),
       ...cells,
@@ -382,7 +382,7 @@
       })),
       el('td', {}),
       el('td', {}),
-    ]);
+    ], '目前席次', '最終席次');
     const rows = rankEntries().map(({ entry, score, rank }) => {
       const seatSum = CONFIG.seatFields.reduce((total, field) => total + entry.seats[field.id], 0);
       return el('tr', { className: rank === 1 && score.total > 0 ? 'is-first' : '' }, [
