@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-11-28T07:31:27.709Z",
+  "updatedAt": "2026-11-28T07:46:32.532Z",
   "entries": [
     {
       "name": "阿旭",
@@ -97,5 +97,18 @@
         "other": 1
       }
     }
-  ]
+  ],
+  "results": {
+    "picks": {
+      "q1": "蔣萬安",
+      "q2": "蘇巧慧"
+    },
+    "seats": {
+      "blue": 14,
+      "green": null,
+      "other": null
+    },
+    "isFinal": false,
+    "updatedAt": "2026-11-28T07:46:32.321Z"
+  }
 }
