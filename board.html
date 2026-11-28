@@ -91,7 +91,13 @@
   .rank-no { margin-right: 0.25em; font: 900 1.15em var(--font-display); }
   .points { display: block; font-weight: 700; font-size: 0.85em; color: var(--ink-soft); }
   .is-hit { background: var(--hit-wash); color: var(--ok); font-weight: 700; }
-  .is-miss { color: var(--ink-soft); }
+  .is-leading { color: var(--ok); font-weight: 700; outline: 2px dashed var(--ok); outline-offset: -4px; }
+  .is-behind { color: var(--ink-soft); }
+  .is-miss { color: var(--ink-soft); text-decoration: line-through; }
+  tr.lead-row .is-settled small { color: var(--ok); font-weight: 700; }
+  .move { margin-left: 0.25em; font-size: 0.8em; font-weight: 700; }
+  .move.is-up { color: var(--ok); }
+  .move.is-down { color: var(--stamp); }
   tr.is-first .rank-no, tr.is-first .points { color: var(--stamp); }
   .short { display: none; }
   .empty, .note { color: var(--ink-soft); }
@@ -187,6 +193,8 @@
 
   const MAX_NAME_LENGTH = 20;
   const REFRESH_MS = 20000;
+  const LIVE_SOURCE = '中選會資料';
+  const RANK_KEY = 'taiwan-vote-game:ranks';
   const AUTO_PAGE_MS = 15000;
 
   const $ = (id) => document.getElementById(id);
@@ -208,6 +216,7 @@
   let results = null;
   let resultsSource = '';
   let progress = {};
+  let rankMoves = {};
   let hasLoaded = false;
   let loadError = '';
   let pageIndex = Math.max(0, CONFIG.pages.findIndex((page) => window.location.hash === `#${page.id}`));
@@ -286,7 +295,7 @@
   /** Uses the live count once it has any leader; before that, what the host typed in by hand. */
   function chooseResults(count, manual) {
     const live = cleanResults(count);
-    if (live) return { results: live, source: '中選會資料' };
+    if (live) return { results: live, source: LIVE_SOURCE };
     const typed = cleanResults(manual);
     return { results: typed, source: typed ? '主辦人手動輸入' : '' };
   }
@@ -301,6 +310,7 @@
       progress = count && count.progress && typeof count.progress === 'object' ? count.progress : {};
       hasLoaded = true;
       loadError = '';
+      trackRankMoves(rankEntries());
     } catch (error) {
       loadError = hasLoaded ? '連線中斷，畫面是上一次的資料' : `${error.message}。請重新整理頁面。`;
     }
@@ -319,35 +329,57 @@
   const isQuestionHit = (entry, q) => Boolean(leaderOf(q)) && entry.picks[q.id] === leaderOf(q);
   const isSeatHit = (entry, field) => seatResult(field) !== null && entry.seats[field.id] === seatResult(field);
 
-  /** Points per page plus the running total for one ballot, against the count so far. */
+  /** A race is settled when the whole count is final, or every polling station of that county has reported. */
+  function isQuestionSettled(q) {
+    if (!leaderOf(q)) return false;
+    if (results.isFinal) return true;
+    const info = progress[q.id];
+    return resultsSource === LIVE_SOURCE && Boolean(info) && info.total > 0 && info.sent >= info.total;
+  }
+  /** Seat totals depend on all 22 counties, so they settle only when the whole count is final. */
+  const areSeatsSettled = () => Boolean(results) && results.isFinal;
+
+  /**
+   * Two scores for one ballot: `settled` counts only races that can no longer change;
+   * `live` counts every race by its current leader, so it includes the settled points.
+   */
   function scoreEntry(entry) {
-    const sumQuestions = (groupId) =>
-      groupQuestions(groupId).filter((q) => isQuestionHit(entry, q)).reduce((sum, q) => sum + questionPoints(q), 0);
-    const byPage = {
-      metro: sumQuestions('metro'),
-      focus: sumQuestions('focus'),
-      seats: CONFIG.seatFields.filter((field) => isSeatHit(entry, field)).length * CONFIG.points.seat,
-    };
-    const decided = CONFIG.questions.filter((q) => leaderOf(q));
-    const hits = decided.filter((q) => isQuestionHit(entry, q)).length;
+    const hitQuestions = CONFIG.questions.filter((q) => isQuestionHit(entry, q));
+    const seatPoints = CONFIG.seatFields.filter((field) => isSeatHit(entry, field)).length * CONFIG.points.seat;
+    const sum = (questions) => questions.reduce((total, q) => total + questionPoints(q), 0);
+    const opened = CONFIG.questions.filter((q) => leaderOf(q)).length;
     return {
-      byPage,
-      total: byPage.metro + byPage.focus + byPage.seats,
-      hits,
-      decided: decided.length,
-      hitRate: decided.length ? Math.round((hits / decided.length) * 100) : 0,
+      settled: sum(hitQuestions.filter(isQuestionSettled)) + (areSeatsSettled() ? seatPoints : 0),
+      live: sum(hitQuestions) + seatPoints,
+      hits: hitQuestions.length,
+      opened,
+      hitRate: opened ? Math.round((hitQuestions.length / opened) * 100) : 0,
     };
   }
 
-  /** Ranked rows; equal totals share a rank. Before any result the order is the order of arrival. */
+  /** Settled score first, then live score, both high to low. Equal pairs share a rank. */
   function rankEntries() {
     const scored = entries.map((entry) => ({ entry, score: scoreEntry(entry) }));
     if (!results) return scored.map((item) => ({ ...item, rank: null }));
-    const sorted = [...scored].sort((a, b) => b.score.total - a.score.total || b.score.hitRate - a.score.hitRate);
-    return sorted.map((item) => ({
-      ...item,
-      rank: sorted.findIndex((other) => other.score.total === item.score.total) + 1,
-    }));
+    const sorted = [...scored].sort((a, b) => b.score.settled - a.score.settled || b.score.live - a.score.live);
+    const isTied = (a, b) => a.score.settled === b.score.settled && a.score.live === b.score.live;
+    return sorted.map((item) => ({ ...item, rank: sorted.findIndex((other) => isTied(other, item)) + 1 }));
+  }
+
+  /** Remembers the last ranking on this device and records how far each name moved when it changes. */
+  function trackRankMoves(ranked) {
+    const now = Object.fromEntries(ranked.filter((item) => item.rank !== null).map((item) => [item.entry.name, item.rank]));
+    if (Object.keys(now).length === 0) return;
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem(RANK_KEY) || 'null'); } catch (error) { /* start fresh */ }
+    const before = (saved && saved.ranks) || {};
+    const hasChanged = Object.keys(now).some((name) => before[name] !== undefined && before[name] !== now[name]);
+    rankMoves = hasChanged
+      ? Object.fromEntries(Object.keys(now).map((name) => [name, (before[name] === undefined ? now[name] : before[name]) - now[name]]))
+      : ((saved && saved.moves) || {});
+    if (hasChanged || !saved) {
+      try { localStorage.setItem(RANK_KEY, JSON.stringify({ ranks: now, moves: rankMoves })); } catch (error) { /* optional */ }
+    }
   }
 
   const MAX_SCORE = CONFIG.questions.reduce((sum, q) => sum + questionPoints(q), 0)
@@ -358,11 +390,13 @@
     const chips = [];
     if (loadError) chips.push(el('span', { className: 'chip is-live', textContent: loadError }));
     if (hasLoaded) {
-      const decided = CONFIG.questions.filter((q) => leaderOf(q)).length;
+      const opened = CONFIG.questions.filter((q) => leaderOf(q)).length;
+      const settled = CONFIG.questions.filter(isQuestionSettled).length;
       if (!results) chips.push(el('span', { className: 'chip', textContent: '尚未開票' }));
       else if (results.isFinal) chips.push(el('span', { className: 'chip is-final', textContent: '開票完成' }));
       else chips.push(el('span', { className: 'chip is-live', textContent: '開票中' }));
-      chips.push(el('span', { className: 'chip', textContent: `已開出 ${decided}/${CONFIG.questions.length} 題` }));
+      chips.push(el('span', { className: 'chip', textContent: `已確定 ${settled}/${CONFIG.questions.length} 題` }));
+      chips.push(el('span', { className: 'chip', textContent: `有人領先 ${opened} 題` }));
       chips.push(el('span', { className: 'chip', textContent: `${entries.length} 人參賽` }));
       if (results && results.updatedAt) {
         chips.push(el('span', { className: 'chip is-quiet', textContent: `${resultsSource} ${taipeiTime(results.updatedAt)} 更新` }));
@@ -372,21 +406,31 @@
     $('status').replaceChildren(...chips);
   }
 
-  /** Rank and name, with the running total and this page's points on the line below. */
-  function nameCell(entry, rank, score, pageId) {
+  /** Rank, rank movement and name, with the settled and live scores on the line below. */
+  function nameCell(entry, rank, score) {
     const points = results
-      ? dual(`${score.total} 分（本頁 ${score.byPage[pageId]}）`, `${score.total}分(${score.byPage[pageId]})`)
+      ? dual(`確定 ${score.settled}・戰況 ${score.live}`, `確${score.settled} 戰${score.live}`)
       : dual('尚未計分', '未計分');
+    const who = [
+      el('span', { className: 'rank-no', textContent: rank === null ? '–' : String(rank) }),
+      el('span', { textContent: entry.name }),
+    ];
+    const move = rankMoves[entry.name] || 0;
+    if (results && move !== 0) {
+      who.push(el('span', { className: `move ${move > 0 ? 'is-up' : 'is-down'}`, textContent: `${move > 0 ? '▲' : '▼'}${Math.abs(move)}` }));
+    }
     return el('th', { className: 'col-name', scope: 'row' }, [
-      el('span', { className: 'who' }, [
-        el('span', { className: 'rank-no', textContent: rank === null ? '–' : String(rank) }),
-        el('span', { textContent: entry.name }),
-      ]),
+      el('span', { className: 'who' }, who),
       el('small', { className: 'points' }, points),
     ]);
   }
 
-  const hitClass = (isDecided, isHit) => (!isDecided ? '' : (isHit ? 'is-hit' : 'is-miss'));
+  /** Cell look: settled hit, live hit (may still change), settled miss, or live miss. */
+  function cellClass(hasResult, isHit, isSettled) {
+    if (!hasResult) return '';
+    if (isHit) return isSettled ? 'is-hit' : 'is-leading';
+    return isSettled ? 'is-miss' : 'is-behind';
+  }
 
   function headRow(columns) {
     return el('tr', {}, [
@@ -420,16 +464,18 @@
       return th;
     }));
     const lead = leadRow(questions.map((q) => {
-      const cell = el('td', { className: leaderOf(q) ? '' : 'is-pending', textContent: leaderOf(q) || '未開' });
+      const isSettled = isQuestionSettled(q);
+      const cell = el('td', { className: !leaderOf(q) ? 'is-pending' : (isSettled ? 'is-settled' : ''), textContent: leaderOf(q) || '未開' });
       const detail = progressText(q);
-      if (detail) cell.append(el('small', {}, dual(detail.long, detail.short)));
+      if (isSettled) cell.append(el('small', { textContent: '確定' }));
+      else if (detail) cell.append(el('small', {}, dual(detail.long, detail.short)));
       return cell;
     }));
     const rows = rankEntries().map(({ entry, score, rank }) =>
-      el('tr', { className: rank === 1 && score.total > 0 ? 'is-first' : '' }, [
-        nameCell(entry, rank, score, pageId),
+      el('tr', { className: rank === 1 && score.live > 0 ? 'is-first' : '' }, [
+        nameCell(entry, rank, score),
         ...questions.map((q) => el('td', {
-          className: hitClass(Boolean(leaderOf(q)), isQuestionHit(entry, q)),
+          className: cellClass(Boolean(leaderOf(q)), isQuestionHit(entry, q), isQuestionSettled(q)),
           textContent: entry.picks[q.id],
         })),
       ]));
@@ -456,14 +502,14 @@
     ], '目前席次', '最終席次');
     const rows = rankEntries().map(({ entry, score, rank }) => {
       const seatSum = CONFIG.seatFields.reduce((total, field) => total + entry.seats[field.id], 0);
-      return el('tr', { className: rank === 1 && score.total > 0 ? 'is-first' : '' }, [
-        nameCell(entry, rank, score, 'seats'),
+      return el('tr', { className: rank === 1 && score.live > 0 ? 'is-first' : '' }, [
+        nameCell(entry, rank, score),
         ...CONFIG.seatFields.map((field) => el('td', {
-          className: `num ${hitClass(seatResult(field) !== null, isSeatHit(entry, field))}`,
+          className: `num ${cellClass(seatResult(field) !== null, isSeatHit(entry, field), areSeatsSettled())}`,
           textContent: String(entry.seats[field.id]),
         })),
-        el('td', { className: 'num' }, score.decided
-          ? dual(`${score.hitRate}%（${score.hits}/${score.decided} 題）`, `${score.hitRate}%`)
+        el('td', { className: 'num' }, score.opened
+          ? dual(`${score.hitRate}%（${score.hits}/${score.opened} 題）`, `${score.hitRate}%`)
           : [document.createTextNode('–')]),
         el('td', { className: 'num' }, dual(
           `${entry.time ? taipeiTime(entry.time) : '–'}${seatSum === CONFIG.totalSeats ? '' : `（席次合計 ${seatSum}）`}`,
@@ -488,7 +534,7 @@
     }
     const table = page.id === 'seats' ? buildSeatTable() : buildQuestionTable(page.id);
     const note = results
-      ? '綠底是目前猜中。名字下面是三頁加總的分數，括號內是這一頁的分數。'
+      ? '綠底是已確定猜中。綠色虛線框是目前領先，還會變動。排名先比確定分數，再比戰況分數。'
       : '開票結果更新後，這裡會標出猜中的格子並開始計分。';
     $('page').replaceChildren(title, el('div', { className: 'table-scroll' }, [table]), el('p', { className: 'note', textContent: note }));
   }
