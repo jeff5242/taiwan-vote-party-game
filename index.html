@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>2026 九合一開票預測</title>
+<meta name="description" content="下午 4 點前交出你的預測，開票後比對誰最準。">
+<meta property="og:title" content="2026 九合一開票預測">
+<meta property="og:description" content="下午 4 點前交出你的預測，開票後比對誰最準。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@900&display=swap">
+<style>
+  /* Layout: one phone-width column styled like a ballot sheet; the chosen option carries a red stamp. */
+  :root {
+    --paper: #f3f1ec;
+    --sheet: #fffefb;
+    --ink: #1c1d22;
+    --ink-soft: #5d5f6a;
+    --line: #d5d1c6;
+    --stamp: #c8102e;
+    --stamp-wash: #fbe9ec;
+    --hot: #b45309;
+    --blue: #1d4f9c;
+    --green: #1b7a3d;
+    --grey: #6b6f7b;
+    --ok: #1b7a3d;
+    --font-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+    --font-display: "Noto Serif TC", "PingFang TC", serif;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --paper: #15161a;
+      --sheet: #1f2026;
+      --ink: #ecebe6;
+      --ink-soft: #a3a5b0;
+      --line: #383a44;
+      --stamp: #ff5a6e;
+      --stamp-wash: #3a1c22;
+      --hot: #f0a04b;
+      --blue: #7aa7ee;
+      --green: #5cc481;
+      --grey: #a3a5b0;
+      --ok: #5cc481;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--paper);
+    color: var(--ink);
+    font: 400 16px/1.6 var(--font-body);
+  }
+  .wrap {
+    max-width: 640px;
+    margin: 0 auto;
+    padding-block: 20px 56px;
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  h1, h2, h3, p { margin: 0; }
+  h1 {
+    font: 900 clamp(28px, 8vw, 40px)/1.15 var(--font-display);
+    letter-spacing: 0.02em;
+    text-wrap: balance;
+  }
+  .lede { color: var(--ink-soft); }
+  .masthead { display: flex; flex-direction: column; gap: 10px; }
+
+  .status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 14px;
+    padding: 12px 14px;
+    border: 2px solid var(--ink);
+    background: var(--sheet);
+  }
+  .status strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .status .is-closed { color: var(--stamp); }
+  .status span { color: var(--ink-soft); font-size: 14px; }
+
+  .tabs { display: flex; border-bottom: 2px solid var(--ink); }
+  .tab {
+    flex: 1;
+    padding: 12px 8px;
+    border: 0;
+    background: none;
+    color: var(--ink-soft);
+    font: 700 16px var(--font-body);
+    cursor: pointer;
+  }
+  .tab[aria-selected="true"] { background: var(--ink); color: var(--paper); }
+
+  .sheet {
+    background: var(--sheet);
+    border: 1px solid var(--line);
+    padding: 18px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .group-title {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font: 900 20px var(--font-display);
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--ink);
+  }
+  .group-title small { font: 500 13px var(--font-body); color: var(--ink-soft); }
+
+  .field-label { font-weight: 700; display: block; margin-bottom: 6px; }
+  .text-input {
+    width: 100%;
+    padding: 12px;
+    border: 1.5px solid var(--ink);
+    border-radius: 0;
+    background: var(--sheet);
+    color: var(--ink);
+    font: 500 17px var(--font-body);
+  }
+  .text-input:disabled { background: var(--paper); color: var(--ink-soft); border-color: var(--line); }
+  .hint { color: var(--ink-soft); font-size: 13px; margin-top: 6px; }
+
+  fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+  legend { padding: 0; font-weight: 700; margin-bottom: 8px; display: flex; gap: 8px; align-items: center; }
+  .q-no { color: var(--ink-soft); font-variant-numeric: tabular-nums; font-weight: 500; }
+  .hot { color: var(--hot); font-size: 13px; font-weight: 700; }
+  .options { display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px; }
+  .option { position: relative; }
+  .option input { position: absolute; opacity: 0; inset: 0; }
+  .option span {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 48px;
+    padding: 8px 6px;
+    border: 1.5px solid var(--line);
+    font-weight: 500;
+    cursor: pointer;
+    text-align: center;
+  }
+  .option span::before {
+    content: "";
+    flex: none;
+    width: 18px;
+    height: 18px;
+    border: 1.5px solid var(--line);
+    border-radius: 50%;
+  }
+  .option input:checked + span {
+    border-color: var(--stamp);
+    background: var(--stamp-wash);
+    font-weight: 700;
+  }
+  /* The ballot stamp: a red ring with a tick shape inside, like the mark on a Taiwan ballot. */
+  .option input:checked + span::before {
+    border: 3px solid var(--stamp);
+    background:
+      linear-gradient(var(--stamp), var(--stamp)) center 30% / 2px 7px no-repeat,
+      linear-gradient(var(--stamp), var(--stamp)) center 70% / 8px 2px no-repeat;
+  }
+  .option input:focus-visible + span { outline: 3px solid var(--ink); outline-offset: 2px; }
+  fieldset.is-missing legend { color: var(--stamp); }
+
+  .seats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .seat label { display: block; font-weight: 700; font-size: 14px; margin-bottom: 4px; }
+  .seat[data-seat="blue"] label { color: var(--blue); }
+  .seat[data-seat="green"] label { color: var(--green); }
+  .seat[data-seat="other"] label { color: var(--grey); }
+  .seat input { text-align: center; font-variant-numeric: tabular-nums; }
+
+  .submit {
+    width: 100%;
+    padding: 16px;
+    border: 0;
+    background: var(--stamp);
+    color: #fff;
+    font: 900 18px var(--font-body);
+    letter-spacing: 0.08em;
+    cursor: pointer;
+  }
+  .submit:disabled { opacity: 0.55; cursor: default; }
+  .submit:focus-visible, .tab:focus-visible, .text-input:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  .message { padding: 12px 14px; font-weight: 500; border-left: 4px solid var(--ink); background: var(--paper); }
+  .message.is-error { border-color: var(--stamp); color: var(--stamp); }
+  .message.is-ok { border-color: var(--ok); color: var(--ok); }
+
+  .tally { display: flex; flex-direction: column; gap: 10px; }
+  .tally-row { display: flex; flex-direction: column; gap: 3px; }
+  .tally-head { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; }
+  .tally-head b { font-variant-numeric: tabular-nums; }
+  .bar { height: 8px; background: var(--paper); border: 1px solid var(--line); }
+  .bar i { display: block; height: 100%; background: var(--ink); }
+  .tally-row.is-lead .bar i { background: var(--stamp); }
+  .voters { color: var(--ink-soft); font-size: 13px; overflow-wrap: anywhere; }
+
+  .people { display: flex; flex-direction: column; }
+  .person { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .person:last-child { border-bottom: 0; }
+  .person summary { cursor: pointer; display: flex; justify-content: space-between; gap: 10px; font-weight: 700; }
+  .person summary small { font-weight: 400; color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .person dl { margin: 10px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 15px; }
+  .person dt { color: var(--ink-soft); }
+  .person dd { margin: 0; font-weight: 500; }
+  .empty { color: var(--ink-soft); }
+  .foot { color: var(--ink-soft); font-size: 13px; text-align: center; }
+  @media (prefers-reduced-motion: no-preference) {
+    .option span { transition: background-color 0.12s, border-color 0.12s; }
+  }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="masthead">
+    <h1>2026 九合一<br>開票預測</h1>
+    <p class="lede">每一題圈一個你覺得會當選的人，再猜全台 22 縣市的席次。截止前可以回來改。</p>
+    <div class="status" id="status" aria-live="polite"><span>讀取中…</span></div>
+  </header>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="tab-vote" aria-controls="panel-vote" aria-selected="true">我要預測</button>
+    <button class="tab" role="tab" id="tab-board" aria-controls="panel-board" aria-selected="false">大家的預測</button>
+  </div>
+
+  <section id="panel-vote" role="tabpanel" aria-labelledby="tab-vote">
+    <form class="sheet" id="vote-form" novalidate>
+      <p class="empty">讀取題目中…</p>
+    </form>
+  </section>
+
+  <section id="panel-board" role="tabpanel" aria-labelledby="tab-board" hidden>
+    <div class="sheet" id="board"><p class="empty">讀取中…</p></div>
+  </section>
+
+  <p class="foot">資料每 20 秒更新一次</p>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  const API_BASE = 'https://taiwan-vote-game.sakilu-dev.uk';
+  const STORAGE_KEY = 'taiwan-vote-game:identity';
+  const REFRESH_MS = 20000;
+  const TOKEN_BYTES = 16;
+
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, props = {}, children = []) => {
+    const node = Object.assign(document.createElement(tag), props);
+    children.forEach((child) => node.append(child));
+    return node;
+  };
+
+  let state = null;
+  let identity = loadIdentity();
+  let isFormBuilt = false;
+  let isSubmitting = false;
+
+  function loadIdentity() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+      if (saved && typeof saved.token === 'string') return saved;
+    } catch (error) { /* storage blocked: fall through to a fresh identity */ }
+    const bytes = crypto.getRandomValues(new Uint8Array(TOKEN_BYTES));
+    return { token: Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(''), name: '' };
+  }
+
+  function saveIdentity(next) {
+    identity = next;
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(next)); } catch (error) { /* keep in memory only */ }
+  }
+
+  async function api(path, options) {
+    let response;
+    try {
+      response = await fetch(API_BASE + path, options);
+    } catch (error) {
+      throw new Error('連不上伺服器，請檢查網路後再試');
+    }
+    const body = await response.json().catch(() => null);
+    if (!body || !body.success) throw new Error((body && body.error) || '伺服器發生錯誤，請稍後再試');
+    return body.data;
+  }
+
+  const myEntry = () =>
+    (state && identity.name && state.entries.find((entry) => entry.name === identity.name)) || null;
+
+  const taipeiTime = (iso) =>
+    new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false })
+      .format(new Date(iso));
+
+  /* ---------- status bar ---------- */
+  function renderStatus() {
+    const box = $('status');
+    box.replaceChildren();
+    if (!state) return;
+    const remainingMs = new Date(state.deadline).getTime() - (Date.now() + state.clockOffsetMs);
+    const count = el('span', { textContent: `已有 ${state.entries.length} 人交卷` });
+    if (remainingMs <= 0) {
+      box.append(el('strong', { className: 'is-closed', textContent: '投票已截止' }), count);
+      return;
+    }
+    const totalSeconds = Math.floor(remainingMs / 1000);
+    const hours = Math.floor(totalSeconds / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    const clock = hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
+    box.append(
+      el('strong', { textContent: `剩 ${clock}` }),
+      el('span', { textContent: `${taipeiTime(state.deadline)} 截止` }),
+      count,
+    );
+  }
+
+  const isOpenNow = () =>
+    Boolean(state) && new Date(state.deadline).getTime() > Date.now() + state.clockOffsetMs;
+
+  /* ---------- vote form ---------- */
+  function buildQuestion(q, index) {
+    const legend = el('legend', {}, [
+      el('span', { className: 'q-no', textContent: `${index + 1}.` }),
+      el('span', { textContent: q.city }),
+    ]);
+    if (q.isHot) legend.append(el('span', { className: 'hot', textContent: '🔥 激戰' }));
+    const options = el('div', { className: 'options' }, q.options.map((option, optionIndex) => {
+      const input = el('input', { type: 'radio', name: q.id, value: option, id: `${q.id}-${optionIndex}` });
+      return el('label', { className: 'option', htmlFor: input.id }, [input, el('span', { textContent: option })]);
+    }));
+    return el('fieldset', { id: `field-${q.id}` }, [legend, options]);
+  }
+
+  function buildForm() {
+    const form = $('vote-form');
+    const nameInput = el('input', {
+      className: 'text-input', id: 'voter-name', type: 'text', maxLength: 20,
+      autocomplete: 'nickname', placeholder: '大家認得出來的名字',
+    });
+    const parts = [
+      el('div', {}, [
+        el('label', { className: 'field-label', htmlFor: 'voter-name', textContent: '參賽者名稱' }),
+        nameInput,
+        el('p', { className: 'hint', id: 'name-hint' }),
+      ]),
+    ];
+    let index = 0;
+    state.groups.forEach((group) => {
+      const title = el('h2', { className: 'group-title', textContent: group.title });
+      if (group.note) title.append(el('small', { textContent: group.note }));
+      parts.push(title);
+      state.questions.filter((q) => q.group === group.id).forEach((q) => {
+        parts.push(buildQuestion(q, index));
+        index += 1;
+      });
+    });
+    parts.push(el('h2', { className: 'group-title', textContent: '加碼大預測' }));
+    parts.push(el('div', {}, [
+      el('p', { className: 'field-label', textContent: `全台 ${state.totalSeats} 縣市總席次` }),
+      el('div', { className: 'seats' }, state.seatFields.map((field) =>
+        el('div', { className: 'seat' }, [
+          el('label', { htmlFor: `seat-${field.id}`, textContent: `${field.label}（席）` }),
+          el('input', {
+            className: 'text-input', id: `seat-${field.id}`, type: 'number',
+            inputMode: 'numeric', min: 0, max: state.totalSeats, step: 1,
+          }),
+        ]))),
+      el('p', { className: 'hint', id: 'seat-sum' }),
+    ]));
+    parts.push(el('div', { id: 'form-message', role: 'status' }));
+    parts.push(el('button', { className: 'submit', id: 'submit', type: 'submit', textContent: '送出預測' }));
+    form.replaceChildren(...parts);
+    form.querySelectorAll('.seat').forEach((seat, i) => { seat.dataset.seat = state.seatFields[i].id; });
+    form.addEventListener('submit', onSubmit);
+    form.addEventListener('input', onFormInput);
+    isFormBuilt = true;
+    fillFormFromEntry();
+  }
+
+  function fillFormFromEntry() {
+    const entry = myEntry();
+    const nameInput = $('voter-name');
+    if (!entry) {
+      nameInput.disabled = false;
+      $('name-hint').textContent = '送出後名稱不能改。請用同一支手機、同一個瀏覽器回來修改。';
+      $('submit').textContent = '送出預測';
+      updateSeatSum();
+      return;
+    }
+    nameInput.value = entry.name;
+    nameInput.disabled = true;
+    $('name-hint').textContent = `你在 ${taipeiTime(entry.updatedAt)} 交過卷。改完再按一次送出就會更新。`;
+    $('submit').textContent = '更新我的預測';
+    state.questions.forEach((q) => {
+      const input = document.querySelector(`input[name="${q.id}"][value="${CSS.escape(entry.picks[q.id] || '')}"]`);
+      if (input) input.checked = true;
+    });
+    state.seatFields.forEach((field) => { $(`seat-${field.id}`).value = entry.seats[field.id]; });
+    updateSeatSum();
+  }
+
+  function readSeats() {
+    return Object.fromEntries(state.seatFields.map((field) => {
+      const raw = $(`seat-${field.id}`).value.trim();
+      return [field.id, raw === '' ? NaN : Number(raw)];
+    }));
+  }
+
+  function updateSeatSum() {
+    const values = Object.values(readSeats());
+    const hint = $('seat-sum');
+    if (values.some((value) => Number.isNaN(value))) {
+      hint.textContent = `三格加起來通常是 ${state.totalSeats} 席。`;
+      return;
+    }
+    const sum = values.reduce((total, value) => total + value, 0);
+    hint.textContent = sum === state.totalSeats
+      ? `合計 ${sum} 席，剛好 ${state.totalSeats} 席。`
+      : `合計 ${sum} 席，全台共 ${state.totalSeats} 席。確定的話可以照樣送出。`;
+  }
+
+  function onFormInput(event) {
+    if (event.target.type === 'radio') $(`field-${event.target.name}`).classList.remove('is-missing');
+    if (event.target.type === 'number') updateSeatSum();
+  }
+
+  function showMessage(text, kind) {
+    const box = $('form-message');
+    box.className = text ? `message is-${kind}` : '';
+    box.textContent = text;
+  }
+
+  function collectVote() {
+    const name = $('voter-name').value.trim();
+    if (!name) return { error: '請填寫參賽者名稱', focus: $('voter-name') };
+    const picks = {};
+    let firstMissing = null;
+    state.questions.forEach((q) => {
+      const checked = document.querySelector(`input[name="${q.id}"]:checked`);
+      const field = $(`field-${q.id}`);
+      field.classList.toggle('is-missing', !checked);
+      if (checked) picks[q.id] = checked.value;
+      else if (!firstMissing) firstMissing = { q, field };
+    });
+    if (firstMissing) return { error: `${firstMissing.q.city}還沒選`, focus: firstMissing.field };
+    const seats = readSeats();
+    const badSeat = state.seatFields.find((field) => {
+      const value = seats[field.id];
+      return !Number.isInteger(value) || value < 0 || value > state.totalSeats;
+    });
+    if (badSeat) {
+      return { error: `「${badSeat.label}」席次請填 0 到 ${state.totalSeats} 的整數`, focus: $(`seat-${badSeat.id}`) };
+    }
+    return { vote: { name, token: identity.token, picks, seats } };
+  }
+
+  async function onSubmit(event) {
+    event.preventDefault();
+    if (isSubmitting) return;
+    const { vote, error, focus } = collectVote();
+    if (error) {
+      showMessage(error, 'error');
+      focus.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
+    }
+    const button = $('submit');
+    isSubmitting = true;
+    button.disabled = true;
+    button.textContent = '送出中…';
+    try {
+      const saved = await api('/api/vote', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(vote),
+      });
+      saveIdentity({ token: identity.token, name: saved.name });
+      await refresh();
+      fillFormFromEntry();
+      showMessage('已收到你的預測。截止前可以回來修改。', 'ok');
+    } catch (submitError) {
+      showMessage(submitError.message, 'error');
+      $('submit').textContent = myEntry() ? '更新我的預測' : '送出預測';
+    } finally {
+      isSubmitting = false;
+      button.disabled = false;
+    }
+  }
+
+  function renderClosedForm() {
+    const entry = myEntry();
+    const text = entry
+      ? `投票已截止。你（${entry.name}）的預測已經鎖定，到「大家的預測」可以看全部人的答案。`
+      : '投票已截止，不能再送出預測。到「大家的預測」可以看全部人的答案。';
+    $('vote-form').replaceChildren(el('p', { className: 'message', textContent: text }));
+    isFormBuilt = false;
+  }
+
+  /* ---------- board ---------- */
+  function buildTally(q, index) {
+    const total = state.entries.length;
+    const rows = q.options.map((option) => ({
+      option,
+      voters: state.entries.filter((entry) => entry.picks[q.id] === option).map((entry) => entry.name),
+    }));
+    const lead = Math.max(...rows.map((row) => row.voters.length));
+    const title = el('h3', { className: 'field-label' }, [
+      el('span', { className: 'q-no', textContent: `${index + 1}. ` }),
+      document.createTextNode(q.city),
+    ]);
+    if (q.isHot) title.append(el('span', { className: 'hot', textContent: ' 🔥 激戰' }));
+    const list = el('div', { className: 'tally' }, rows.map((row) => {
+      const percent = total ? Math.round((row.voters.length / total) * 100) : 0;
+      const fill = el('i');
+      fill.style.width = `${percent}%`;
+      const isLead = row.voters.length > 0 && row.voters.length === lead;
+      return el('div', { className: `tally-row${isLead ? ' is-lead' : ''}` }, [
+        el('div', { className: 'tally-head' }, [
+          el('span', { textContent: row.option }),
+          el('b', { textContent: `${row.voters.length} 票` }),
+        ]),
+        el('div', { className: 'bar' }, [fill]),
+        el('p', { className: 'voters', textContent: row.voters.join('、') }),
+      ]);
+    }));
+    return el('div', {}, [title, list]);
+  }
+
+  function buildPerson(entry, openNames) {
+    const details = el('details', { className: 'person' });
+    details.dataset.name = entry.name;
+    details.open = openNames.has(entry.name);
+    const seatText = state.seatFields.map((field) => `${field.label} ${entry.seats[field.id]}`).join(' / ');
+    details.append(el('summary', {}, [
+      el('span', { textContent: entry.name }),
+      el('small', { textContent: `${seatText}・${taipeiTime(entry.updatedAt)}` }),
+    ]));
+    const list = el('dl');
+    state.questions.forEach((q) => {
+      list.append(el('dt', { textContent: q.city }), el('dd', { textContent: entry.picks[q.id] || '—' }));
+    });
+    details.append(list);
+    return details;
+  }
+
+  function renderBoard() {
+    const board = $('board');
+    if (state.entries.length === 0) {
+      board.replaceChildren(el('p', { className: 'empty', textContent: '還沒有人交卷。第一個送出的人會出現在這裡。' }));
+      return;
+    }
+    const openNames = new Set(Array.from(board.querySelectorAll('details[open]'), (d) => d.dataset.name));
+    const parts = [el('h2', { className: 'group-title', textContent: '每一題的票數' })];
+    state.questions.forEach((q, index) => parts.push(buildTally(q, index)));
+    parts.push(el('h2', { className: 'group-title' }, [
+      document.createTextNode('每個人的答案'),
+      el('small', { textContent: '點名字看完整預測' }),
+    ]));
+    parts.push(el('div', { className: 'people' }, state.entries.map((entry) => buildPerson(entry, openNames))));
+    board.replaceChildren(...parts);
+  }
+
+  /* ---------- lifecycle ---------- */
+  async function refresh() {
+    const data = await api('/api/state');
+    state = { ...data, clockOffsetMs: new Date(data.serverTime).getTime() - Date.now() };
+    renderStatus();
+    renderBoard();
+    if (!isOpenNow()) renderClosedForm();
+    else if (!isFormBuilt) buildForm();
+  }
+
+  function selectTab(name) {
+    ['vote', 'board'].forEach((key) => {
+      $(`tab-${key}`).setAttribute('aria-selected', String(key === name));
+      $(`panel-${key}`).hidden = key !== name;
+    });
+  }
+
+  $('tab-vote').addEventListener('click', () => selectTab('vote'));
+  $('tab-board').addEventListener('click', () => selectTab('board'));
+
+  refresh().catch((error) => {
+    $('status').replaceChildren(el('span', { textContent: error.message }));
+    $('vote-form').replaceChildren(el('p', { className: 'message is-error', textContent: `${error.message}。請重新整理頁面。` }));
+  });
+
+  setInterval(() => {
+    if (document.hidden) return;
+    refresh().catch(() => { /* keep the last good data; the next tick retries */ });
+  }, REFRESH_MS);
+
+  setInterval(() => {
+    if (!state) return;
+    renderStatus();
+    if (isFormBuilt && !isOpenNow()) renderClosedForm();
+  }, 1000);
+})();
+</script>
+</body>
+</html>
