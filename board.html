@@ -76,22 +76,23 @@
   .page-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font: 900 22px var(--font-display); padding-bottom: 6px; border-bottom: 1px solid var(--ink); }
   .page-title small { font: 500 14px var(--font-body); color: var(--ink-soft); }
   .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  table { border-collapse: collapse; width: 100%; font-size: 16px; font-variant-numeric: tabular-nums; }
-  th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+  table { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: clamp(11px, 3.05vw, 17px); font-variant-numeric: tabular-nums; }
+  th, td { padding: 0.6em 0.15em; border-bottom: 1px solid var(--line); text-align: center; overflow-wrap: anywhere; line-height: 1.3; }
   thead th { background: var(--ink); color: var(--paper); font-weight: 700; border-bottom: 0; vertical-align: bottom; }
-  thead th small { display: block; font-weight: 500; font-size: 12px; opacity: 0.8; }
-  .num { text-align: right; }
-  .sticky { position: sticky; left: 0; z-index: 1; background: var(--sheet); border-right: 1px solid var(--line); }
-  thead .sticky { background: var(--ink); }
+  thead th small { display: block; font-weight: 500; font-size: 0.8em; opacity: 0.8; }
+  .num { text-align: center; }
+  .col-name { width: 19%; border-right: 1px solid var(--line); }
   tr.lead-row > * { background: var(--lead-wash); font-weight: 900; border-bottom: 2px solid var(--ink); }
   tr.lead-row .is-pending { font-weight: 500; color: var(--ink-soft); }
-  tr.lead-row small { display: block; font-weight: 500; font-size: 12px; color: var(--ink-soft); }
+  tr.lead-row small { display: block; font-weight: 500; font-size: 0.8em; color: var(--ink-soft); }
+  tr.lead-row small .short { white-space: pre-line; }
   tbody th { font-weight: 700; }
-  .rank-no { display: inline-block; min-width: 1.5em; margin-right: 6px; font: 900 20px var(--font-display); }
-  .total { font-weight: 900; font-size: 20px; }
+  .who { display: block; }
+  .rank-no { margin-right: 0.25em; font: 900 1.15em var(--font-display); }
+  .points { display: block; font-weight: 700; font-size: 0.85em; color: var(--ink-soft); }
   .is-hit { background: var(--hit-wash); color: var(--ok); font-weight: 700; }
   .is-miss { color: var(--ink-soft); }
-  tr.is-first .rank-no, tr.is-first .total { color: var(--stamp); }
+  tr.is-first .rank-no, tr.is-first .points { color: var(--stamp); }
   .short { display: none; }
   .empty, .note { color: var(--ink-soft); }
   @media (max-width: 700px) {
@@ -105,18 +106,24 @@
     .step { display: none; }
     .auto { min-height: 44px; font-size: 14px; }
     .page-tab { font-size: 14px; padding: 10px 2px; }
-    table { table-layout: fixed; font-size: min(13px, 2.85vw); }
-    th, td { padding: 7px 1px; white-space: normal; word-break: break-all; text-align: center; }
-    .num { text-align: center; }
-    .col-name { width: 15%; }
-    .col-score { width: 8%; }
-    .sticky { position: static; }
-    .rank-no { min-width: 0; margin-right: 2px; font-size: 1.15em; }
-    .total { font-size: 1.15em; }
-    thead th small, tr.lead-row small { font-size: 0.85em; }
-    tr.lead-row small .short { white-space: pre-line; word-break: keep-all; }
   }
-  .error { padding: 12px 14px; border-left: 4px solid var(--stamp); color: var(--stamp); font-weight: 500; background: var(--paper); }
+  /* A phone held sideways is wide but short: keep the header compact so the table stays on screen. */
+  @media (max-height: 520px) {
+    .long { display: none; }
+    .short { display: inline; }
+    .masthead, .page-title, .note, .step { display: none; }
+    .wrap { gap: 6px; padding-block: 6px 16px; }
+    .chip { padding: 2px 8px; font-size: 12px; }
+    .pager { gap: 6px; }
+    .page-tab { min-height: 0; padding: 5px 2px; font-size: 14px; }
+    .auto { min-height: 0; padding: 0 8px; font-size: 13px; }
+    .sheet { padding: 6px; gap: 4px; }
+    table { font-size: clamp(11px, 1.75vw, 14px); }
+    th, td { padding-block: 0.28em; }
+    .col-name { width: 23%; }
+    .who, .points { display: inline; }
+    .points { margin-left: 0.35em; }
+  }
 </style>
 </head>
 <body>
@@ -365,36 +372,32 @@
     $('status').replaceChildren(...chips);
   }
 
-  function nameCell(entry, rank) {
-    return el('th', { className: 'sticky', scope: 'row' }, [
-      el('span', { className: 'rank-no', textContent: rank === null ? '–' : String(rank) }),
-      el('span', { textContent: entry.name }),
+  /** Rank and name, with the running total and this page's points on the line below. */
+  function nameCell(entry, rank, score, pageId) {
+    const points = results
+      ? dual(`${score.total} 分（本頁 ${score.byPage[pageId]}）`, `${score.total}分(${score.byPage[pageId]})`)
+      : dual('尚未計分', '未計分');
+    return el('th', { className: 'col-name', scope: 'row' }, [
+      el('span', { className: 'who' }, [
+        el('span', { className: 'rank-no', textContent: rank === null ? '–' : String(rank) }),
+        el('span', { textContent: entry.name }),
+      ]),
+      el('small', { className: 'points' }, points),
     ]);
-  }
-
-  function scoreCells(score, pageId) {
-    return [
-      el('td', { className: 'num total', textContent: results ? String(score.total) : '–' }),
-      el('td', { className: 'num', textContent: results ? String(score.byPage[pageId]) : '–' }),
-    ];
   }
 
   const hitClass = (isDecided, isHit) => (!isDecided ? '' : (isHit ? 'is-hit' : 'is-miss'));
 
   function headRow(columns) {
     return el('tr', {}, [
-      el('th', { className: 'sticky col-name' }, dual('名次・名稱', '名稱')),
-      el('th', { className: 'num col-score' }, dual('目前得分', '總分')),
-      el('th', { className: 'num col-score' }, dual('本頁得分', '本頁')),
+      el('th', { className: 'col-name' }, dual('名次・名稱・得分', '名稱')),
       ...columns,
     ]);
   }
 
   function leadRow(cells, liveLabel = '目前領先', finalLabel = '當選') {
     return el('tr', { className: 'lead-row' }, [
-      el('th', { className: 'sticky', scope: 'row' }, dual(results && results.isFinal ? finalLabel : liveLabel, (results && results.isFinal ? finalLabel : liveLabel).slice(-2))),
-      el('td', {}),
-      el('td', {}),
+      el('th', { scope: 'row' }, dual(results && results.isFinal ? finalLabel : liveLabel, (results && results.isFinal ? finalLabel : liveLabel).slice(-2))),
       ...cells,
     ]);
   }
@@ -424,8 +427,7 @@
     }));
     const rows = rankEntries().map(({ entry, score, rank }) =>
       el('tr', { className: rank === 1 && score.total > 0 ? 'is-first' : '' }, [
-        nameCell(entry, rank),
-        ...scoreCells(score, pageId),
+        nameCell(entry, rank, score, pageId),
         ...questions.map((q) => el('td', {
           className: hitClass(Boolean(leaderOf(q)), isQuestionHit(entry, q)),
           textContent: entry.picks[q.id],
@@ -455,8 +457,7 @@
     const rows = rankEntries().map(({ entry, score, rank }) => {
       const seatSum = CONFIG.seatFields.reduce((total, field) => total + entry.seats[field.id], 0);
       return el('tr', { className: rank === 1 && score.total > 0 ? 'is-first' : '' }, [
-        nameCell(entry, rank),
-        ...scoreCells(score, 'seats'),
+        nameCell(entry, rank, score, 'seats'),
         ...CONFIG.seatFields.map((field) => el('td', {
           className: `num ${hitClass(seatResult(field) !== null, isSeatHit(entry, field))}`,
           textContent: String(entry.seats[field.id]),
@@ -487,7 +488,7 @@
     }
     const table = page.id === 'seats' ? buildSeatTable() : buildQuestionTable(page.id);
     const note = results
-      ? '綠底是目前猜中。「目前得分」是三頁加總，「本頁得分」只算這一頁。'
+      ? '綠底是目前猜中。名字下面是三頁加總的分數，括號內是這一頁的分數。'
       : '開票結果更新後，這裡會標出猜中的格子並開始計分。';
     $('page').replaceChildren(title, el('div', { className: 'table-scroll' }, [table]), el('p', { className: 'note', textContent: note }));
   }
