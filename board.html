@@ -193,7 +193,8 @@
 
   const MAX_NAME_LENGTH = 20;
   const REFRESH_MS = 20000;
-  const LIVE_SOURCE = '中選會資料';
+  const LIVE_SOURCE = '即時開票資料';
+  const MANUAL_SOURCE = '主辦人手動輸入';
   const RANK_KEY = 'taiwan-vote-game:ranks';
   const AUTO_PAGE_MS = 15000;
 
@@ -295,9 +296,9 @@
   /** Uses the live count once it has any leader; before that, what the host typed in by hand. */
   function chooseResults(count, manual) {
     const live = cleanResults(count);
-    if (live) return { results: live, source: LIVE_SOURCE };
+    if (live) return { results: live, source: (count && typeof count.sourceLabel === 'string' && count.sourceLabel) || LIVE_SOURCE };
     const typed = cleanResults(manual);
-    return { results: typed, source: typed ? '主辦人手動輸入' : '' };
+    return { results: typed, source: typed ? MANUAL_SOURCE : '' };
   }
 
   async function refresh() {
@@ -329,12 +330,12 @@
   const isQuestionHit = (entry, q) => Boolean(leaderOf(q)) && entry.picks[q.id] === leaderOf(q);
   const isSeatHit = (entry, field) => seatResult(field) !== null && entry.seats[field.id] === seatResult(field);
 
-  /** A race is settled when the whole count is final, or every polling station of that county has reported. */
+  /** A race is settled when the whole count is final, or the server marks that county as declared or fully counted. */
   function isQuestionSettled(q) {
     if (!leaderOf(q)) return false;
     if (results.isFinal) return true;
     const info = progress[q.id];
-    return resultsSource === LIVE_SOURCE && Boolean(info) && info.total > 0 && info.sent >= info.total;
+    return resultsSource !== MANUAL_SOURCE && Boolean(info) && info.settled === true;
   }
   /** Seat totals depend on all 22 counties, so they settle only when the whole count is final. */
   const areSeatsSettled = () => Boolean(results) && results.isFinal;
@@ -446,14 +447,19 @@
     ]);
   }
 
-  /** Vote share and stations counted for one question, from the live count; null when there is no live data. */
+  /** Vote share, data channel and stations counted for one question; null when there is no live data. */
   function progressText(q) {
     const info = progress[q.id];
-    if (!info || !Number.isFinite(info.total) || info.total <= 0) return null;
-    const percent = Math.floor((info.sent / info.total) * 100);
-    if (!info.leader || !Number.isFinite(info.rate)) return { long: `開出 ${percent}%`, short: `開${percent}%` };
+    if (!info) return null;
+    const percent = info.total > 0 ? Math.floor((info.sent / info.total) * 100) : 0;
+    const opened = percent > 0 ? { long: `開出 ${percent}%`, short: `開${percent}%` } : null;
+    if (!info.leader || !Number.isFinite(info.rate)) return opened;
     const who = leaderOf(q) === info.leader ? '' : `${String(info.leader).slice(0, 12)} `;
-    return { long: `${who}${info.rate.toFixed(2)}%・開出 ${percent}%`, short: `${Math.round(info.rate)}%\n開${percent}%` };
+    const channel = typeof info.channel === 'string' ? info.channel : '';
+    return {
+      long: [`${who}${info.rate.toFixed(2)}%`, channel, opened ? opened.long : ''].filter(Boolean).join('・'),
+      short: [`${Math.round(info.rate)}%`, opened ? opened.short : ''].filter(Boolean).join('\n'),
+    };
   }
 
   function buildQuestionTable(pageId) {

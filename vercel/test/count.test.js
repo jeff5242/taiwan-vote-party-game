@@ -4,7 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { COUNTIES, parseCountPage, findLeader, buildResults } = require('../lib/count');
+const { COUNTIES, parseCountPage, parseMediaCounty, findLeader, buildResults } = require('../lib/count');
+const readJson = (name) => JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', name), 'utf8'));
 
 const fixture = fs.readFileSync(path.join(__dirname, 'fixtures', 'taipei-before-count.html'), 'utf8');
 
@@ -65,4 +66,50 @@ test('seats and final flag appear once all 22 counties report', () => {
   const results = buildResults(pages, 'now');
   assert.deepEqual(results.seats, { blue: 14, green: 6, other: 2 });
   assert.equal(results.isFinal, true);
+});
+
+test('media file: averages the TV channels and computes vote share', () => {
+  const county = parseMediaCounty(readJson('ltn-hsinchu-county.json'));
+  assert.equal(county.channel, 'TV');
+  assert.equal(county.electedName, null);
+  assert.deepEqual(county.candidates[0], { name: '鄭朝方', votes: 13544, rate: 58.16, party: '民主進步黨' });
+  assert.equal(county.candidates[1].party, '中國國民黨');
+  assert.equal(county.candidates[2].party, '其他');
+});
+
+test('media file: a nearly empty CEC count does not distort the leader', () => {
+  const county = parseMediaCounty(readJson('ltn-tainan.json'));
+  assert.equal(county.channel, 'TV');
+  assert.equal(findLeader(county.candidates).name, '陳亭妃');
+});
+
+test('media file: rejects a payload without candidates', () => {
+  assert.throws(() => parseMediaCounty({ data: {} }));
+});
+
+test('media leaders are live until declared elected or fully counted', () => {
+  const live = parseMediaCounty(readJson('ltn-hsinchu-county.json'));
+  const pages = { 10004: page([['鄭朝方', 0, '民主進步黨']], 0, 492) };
+  const results = buildResults(pages, 'now', { 10004: live });
+  assert.equal(results.picks.q9, '鄭朝方');
+  assert.equal(results.progress.q9.settled, false);
+  assert.equal(results.progress.q9.channel, '電視台平均');
+  assert.equal(results.sourceLabel, '自由時報彙整');
+
+  const payload = readJson('ltn-hsinchu-county.json');
+  payload.data.candidates[1].Elected = 1;
+  const declared = buildResults(pages, 'now', { 10004: parseMediaCounty(payload) });
+  assert.equal(declared.picks.q9, '徐欣瑩');
+  assert.equal(declared.progress.q9.settled, true);
+  assert.equal(declared.isFinal, false);
+});
+
+test('falls back to the CEC page when the media file has no votes', () => {
+  const payload = readJson('ltn-hsinchu-county.json');
+  payload.data.candidates.forEach((candidate) => { candidate.votes = { CEC: 0, TVBS: null, SET: null }; });
+  const pages = { 10004: page([['徐欣瑩', 9, '中國國民黨'], ['鄭朝方', 5, '民主進步黨']], 492, 492) };
+  const results = buildResults(pages, 'now', { 10004: parseMediaCounty(payload) });
+  assert.equal(results.picks.q9, '徐欣瑩');
+  assert.equal(results.progress.q9.settled, true);
+  assert.equal(results.progress.q9.channel, '中選會');
 });
