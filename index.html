@@ -298,7 +298,7 @@
   const OTHER = '其他';
   const CONFIG = Object.freeze({
     title: '2026 九合一開票預測',
-    deadline: '2026-11-28T16:00:00+08:00',
+    deadline: '2026-11-28T16:10:00+08:00',
     totalSeats: 22,
 
     /* Recorder that commits each ballot to votes.json in this repo. */
@@ -539,7 +539,7 @@
       const seconds = totalSeconds % 60;
       const pad = (n) => String(n).padStart(2, '0');
       const clock = hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
-      parts.push(el('strong', { textContent: `剩 ${clock}` }), el('span', { textContent: '今天 16:00 截止' }));
+      parts.push(el('strong', { textContent: `剩 ${clock}` }), el('span', { textContent: '今天 16:10 截止' }));
     }
     if (hasLoadedEntries) parts.push(el('span', { textContent: `已有 ${entries.length} 人交卷` }));
     box.replaceChildren(...parts);

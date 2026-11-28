@@ -3,7 +3,7 @@
 const { validateBallot, upsertEntry } = require('../lib/ballot');
 const { HttpError, readStore, updateStore, endpoint } = require('../lib/store');
 
-const DEADLINE = new Date(process.env.VOTE_DEADLINE || '2026-11-28T16:00:00+08:00');
+const DEADLINE = new Date(process.env.VOTE_DEADLINE || '2026-11-28T16:10:00+08:00');
 const MAX_ENTRIES = 300;
 // Every open page polls this endpoint; the CDN answers most polls so GitHub's API quota is not used up.
 const READ_CACHE = 'public, s-maxage=8, stale-while-revalidate=20';
