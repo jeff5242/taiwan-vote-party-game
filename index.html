@@ -213,6 +213,16 @@
   .person dd { margin: 0; font-weight: 500; }
   .empty { color: var(--ink-soft); }
   .foot { color: var(--ink-soft); font-size: 13px; text-align: center; }
+  .panel { display: flex; flex-direction: column; gap: 20px; }
+  .link-button { margin-top: 8px; padding: 10px 14px; border: 1.5px solid #06c755; background: none; color: var(--ink); font: 700 15px var(--font-body); cursor: pointer; }
+  .ranking { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .rank-row { display: grid; grid-template-columns: 2em 1fr auto; gap: 2px 10px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .rank-row:last-child { border-bottom: 0; }
+  .rank-no { font: 900 20px var(--font-display); font-variant-numeric: tabular-nums; }
+  .rank-row.is-first .rank-no, .rank-row.is-first b { color: var(--stamp); }
+  .rank-name { font-weight: 700; overflow-wrap: anywhere; }
+  .rank-row b { font-variant-numeric: tabular-nums; }
+  .rank-row small { grid-column: 2 / -1; grid-row: 2; color: var(--ink-soft); }
   .result-text { font-size: 15px; line-height: 1.6; resize: vertical; }
   a.submit { display: block; text-align: center; text-decoration: none; }
   .submit.share { background: #06c755; }
@@ -226,21 +236,32 @@
 <main class="wrap">
   <header class="masthead">
     <h1>2026 九合一<br>開票預測</h1>
-    <p class="lede">每一題圈一個你覺得會當選的人，再猜全台 22 縣市的席次。填完按「產生我的預測」，把結果傳到 LINE 群組就算交卷。截止前可以回來改，再傳一次。</p>
+    <p class="lede" id="lede"></p>
     <div class="status" id="status" aria-live="polite"></div>
   </header>
 
-  <form class="sheet" id="vote-form" novalidate></form>
+  <div class="tabs" id="tabs" role="tablist" hidden>
+    <button class="tab" role="tab" id="tab-vote" aria-controls="panel-vote" aria-selected="true">我要預測</button>
+    <button class="tab" role="tab" id="tab-board" aria-controls="panel-board" aria-selected="false">大家的預測</button>
+  </div>
 
-  <section class="sheet" id="result" hidden>
-    <h2 class="group-title">你的預測</h2>
-    <textarea class="text-input result-text" id="result-text" rows="22" readonly></textarea>
-    <a class="submit share" id="share-line" target="_blank" rel="noopener">傳到 LINE</a>
-    <button class="submit copy" id="copy" type="button">複製文字</button>
-    <p class="hint" id="copy-hint">選「傳到 LINE」後，挑同學的群組送出。打不開 LINE 時，按「複製文字」再貼到群組。</p>
-  </section>
+  <div id="panel-vote" class="panel" role="tabpanel" aria-labelledby="tab-vote">
+    <form class="sheet" id="vote-form" novalidate></form>
 
-  <p class="foot">以傳到 LINE 群組的最後一則為準</p>
+    <section class="sheet" id="result" hidden>
+      <h2 class="group-title">你的預測</h2>
+      <textarea class="text-input result-text" id="result-text" rows="22" readonly></textarea>
+      <a class="submit share" id="share-line" target="_blank" rel="noopener">傳到 LINE</a>
+      <button class="submit copy" id="copy" type="button">複製文字</button>
+      <p class="hint" id="copy-hint"></p>
+    </section>
+  </div>
+
+  <div id="panel-board" class="panel" role="tabpanel" aria-labelledby="tab-board" hidden>
+    <div class="sheet" id="board"><p class="empty">讀取中…</p></div>
+  </div>
+
+  <p class="foot" id="foot"></p>
 </main>
 
 <script>
@@ -252,8 +273,17 @@
     title: '2026 九合一開票預測',
     deadline: '2026-11-28T16:00:00+08:00',
     totalSeats: 22,
+
+    /* Google Form + Sheet storage. Leave formId empty to run without shared storage. */
+    storage: { formId: '', nameEntry: '', dataEntry: '', sheetId: '' },
+    /* LIFF app id from a LINE Login channel. Leave empty to skip LINE name lookup. */
+    liffId: '',
+    /* Winners, filled in after the count: { picks: { q1: '蔣萬安', ... }, seats: { blue: 0, green: 0, other: 0 } } */
+    results: null,
+    points: { metro: 10, hot: 20, focus: 20, seat: 30 },
+
     groups: [
-      { id: 'metro', title: '六都爭霸', note: '' },
+      { id: 'metro', title: '六都爭霸', note: '每題 10 分，激戰題 20 分' },
       { id: 'focus', title: '焦點縣市', note: '每題 20 分' },
     ],
     questions: [
@@ -279,8 +309,18 @@
   });
 
   const STORAGE_KEY = 'taiwan-vote-game:draft';
+  const LOGIN_ATTEMPT_KEY = 'taiwan-vote-game:liffLoginAttempt';
+  const LIFF_SDK_URL = 'https://static.line-scdn.net/liff/edge/2/sdk.js';
   const MAX_NAME_LENGTH = 20;
+  const REFRESH_MS = 20000;
+  const SHEET_TIMEOUT_MS = 10000;
+  const CONFIRM_TRIES = 4;
+  const CONFIRM_WAIT_MS = 2000;
+  const TAIPEI_OFFSET_HOURS = 8;
   const DEADLINE_MS = new Date(CONFIG.deadline).getTime();
+  const HAS_STORAGE = Boolean(
+    CONFIG.storage.formId && CONFIG.storage.nameEntry && CONFIG.storage.dataEntry && CONFIG.storage.sheetId,
+  );
 
   const $ = (id) => document.getElementById(id);
   const el = (tag, props = {}, children = []) => {
@@ -288,8 +328,15 @@
     children.forEach((child) => node.append(child));
     return node;
   };
+  const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const isOpenNow = () => Date.now() < DEADLINE_MS;
+  const cleanName = (raw) => String(raw).replace(/\s+/g, ' ').trim();
 
+  let entries = [];
+  let hasLoadedEntries = false;
+  let isSubmitting = false;
+
+  /* ---------- draft kept on this device ---------- */
   function loadDraft() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
@@ -302,27 +349,176 @@
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(vote)); } catch (error) { /* draft is optional */ }
   }
 
+  /* ---------- validation shared by the form and by rows read from the sheet ---------- */
+  function normalizeBallot(picks, seats) {
+    if (!picks || typeof picks !== 'object' || !seats || typeof seats !== 'object') return null;
+    const cleanPicks = {};
+    for (const q of CONFIG.questions) {
+      if (typeof picks[q.id] !== 'string' || !q.options.includes(picks[q.id])) return null;
+      cleanPicks[q.id] = picks[q.id];
+    }
+    const cleanSeats = {};
+    for (const field of CONFIG.seatFields) {
+      const count = seats[field.id];
+      if (!Number.isInteger(count) || count < 0 || count > CONFIG.totalSeats) return null;
+      cleanSeats[field.id] = count;
+    }
+    return { picks: cleanPicks, seats: cleanSeats };
+  }
+
+  /* ---------- Google Sheet (read) and Google Form (write) ---------- */
+  function fetchSheetRows() {
+    return new Promise((resolve, reject) => {
+      const callbackName = `__sheetRows${Date.now()}${Math.floor(Math.random() * 1e6)}`;
+      const script = document.createElement('script');
+      const finish = (handler, value) => {
+        clearTimeout(timer);
+        delete window[callbackName];
+        script.remove();
+        handler(value);
+      };
+      const timer = setTimeout(() => finish(reject, new Error('讀取試算表逾時')), SHEET_TIMEOUT_MS);
+      window[callbackName] = (response) => {
+        if (!response || response.status !== 'ok' || !response.table) {
+          finish(reject, new Error('試算表回傳錯誤'));
+          return;
+        }
+        finish(resolve, response.table.rows || []);
+      };
+      script.onerror = () => finish(reject, new Error('讀不到試算表'));
+      script.src = `https://docs.google.com/spreadsheets/d/${encodeURIComponent(CONFIG.storage.sheetId)}`
+        + `/gviz/tq?headers=1&tqx=out:json;responseHandler:${callbackName}&_=${Date.now()}`;
+      document.head.append(script);
+    });
+  }
+
+  /* gviz sends timestamps as "Date(2026,10,28,15,4,5)" in the sheet's time zone (Asia/Taipei). */
+  function parseSheetTime(cell) {
+    const match = cell && typeof cell.v === 'string' && cell.v.match(/^Date\((\d+),(\d+),(\d+)(?:,(\d+),(\d+),(\d+))?/);
+    if (!match) return null;
+    const [year, month, day, hour = 0, minute = 0, second = 0] = match.slice(1).map((part) => Number(part || 0));
+    return Date.UTC(year, month, day, hour - TAIPEI_OFFSET_HOURS, minute, second);
+  }
+
+  function rowToEntry(row) {
+    const cells = (row && row.c) || [];
+    const name = cells[1] && cells[1].v != null ? cleanName(cells[1].v) : '';
+    if (!name || [...name].length > MAX_NAME_LENGTH) return null;
+    let data;
+    try { data = JSON.parse(String(cells[2] && cells[2].v)); } catch (error) { return null; }
+    const ballot = normalizeBallot(data && data.picks, data && data.seats);
+    if (!ballot) return null;
+    return { name, ...ballot, time: parseSheetTime(cells[0]) };
+  }
+
+  /** Keeps rows sent before the deadline; the last row for a name wins. */
+  function latestEntries(rows) {
+    const byName = new Map();
+    rows.map(rowToEntry)
+      .filter((entry) => entry && (entry.time === null || entry.time < DEADLINE_MS))
+      .forEach((entry) => {
+        byName.delete(entry.name);
+        byName.set(entry.name, entry);
+      });
+    return [...byName.values()];
+  }
+
+  async function refreshEntries() {
+    entries = latestEntries(await fetchSheetRows());
+    hasLoadedEntries = true;
+    renderStatus();
+    renderBoard();
+  }
+
+  async function sendToForm(vote) {
+    const body = new URLSearchParams();
+    body.set(`entry.${CONFIG.storage.nameEntry}`, vote.name);
+    body.set(`entry.${CONFIG.storage.dataEntry}`, JSON.stringify({ picks: vote.picks, seats: vote.seats }));
+    try {
+      // Google Forms sends no CORS headers, so the response is opaque; the sheet is re-read to confirm.
+      await fetch(`https://docs.google.com/forms/d/e/${encodeURIComponent(CONFIG.storage.formId)}/formResponse`, {
+        method: 'POST', mode: 'no-cors', body,
+      });
+    } catch (error) {
+      throw new Error('連不上網路，預測沒有送出。請再按一次');
+    }
+  }
+
+  async function confirmSaved(vote) {
+    const wanted = JSON.stringify(normalizeBallot(vote.picks, vote.seats));
+    for (let attempt = 0; attempt < CONFIRM_TRIES; attempt += 1) {
+      await wait(CONFIRM_WAIT_MS);
+      try {
+        await refreshEntries();
+      } catch (error) {
+        continue;
+      }
+      const mine = entries.find((entry) => entry.name === vote.name);
+      if (mine && JSON.stringify({ picks: mine.picks, seats: mine.seats }) === wanted) return true;
+    }
+    return false;
+  }
+
+  /* ---------- LINE name lookup (LIFF) ---------- */
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const script = el('script', { src, async: true });
+      script.onload = resolve;
+      script.onerror = () => reject(new Error('LIFF SDK 載入失敗'));
+      document.head.append(script);
+    });
+  }
+
+  function liffLogin() {
+    // Only origin + pathname: passing the full href replays LINE's one-time code and loops forever.
+    sessionStorage.setItem(LOGIN_ATTEMPT_KEY, '1');
+    window.liff.login({ redirectUri: window.location.origin + window.location.pathname });
+  }
+
+  async function initLineName() {
+    if (!CONFIG.liffId) return;
+    const hint = $('name-hint');
+    try {
+      await loadScript(LIFF_SDK_URL);
+      await window.liff.init({ liffId: CONFIG.liffId });
+      if (!window.liff.isLoggedIn()) {
+        const hadAttempt = sessionStorage.getItem(LOGIN_ATTEMPT_KEY);
+        sessionStorage.removeItem(LOGIN_ATTEMPT_KEY);
+        if (hadAttempt) hint.textContent = 'LINE 登入沒有完成。請自己填名字。';
+        else $('line-login').hidden = false;
+        return;
+      }
+      sessionStorage.removeItem(LOGIN_ATTEMPT_KEY);
+      const profile = await window.liff.getProfile();
+      const nameInput = $('voter-name');
+      const lineName = [...cleanName(profile.displayName || '')].slice(0, MAX_NAME_LENGTH).join('');
+      if (lineName && !nameInput.value) {
+        nameInput.value = lineName;
+        hint.textContent = '已帶入你的 LINE 名字。要換名字可以直接改。';
+      }
+    } catch (error) {
+      hint.textContent = '抓不到 LINE 名字。請自己填名字。';
+    }
+  }
+
   /* ---------- status bar ---------- */
   function renderStatus() {
     const box = $('status');
+    const parts = [];
     const remainingMs = DEADLINE_MS - Date.now();
     if (remainingMs <= 0) {
-      box.replaceChildren(
-        el('strong', { className: 'is-closed', textContent: '投票已截止' }),
-        el('span', { textContent: '16:00 之後傳的預測不算' }),
-      );
-      return;
+      parts.push(el('strong', { className: 'is-closed', textContent: '投票已截止' }));
+    } else {
+      const totalSeconds = Math.floor(remainingMs / 1000);
+      const hours = Math.floor(totalSeconds / 3600);
+      const minutes = Math.floor((totalSeconds % 3600) / 60);
+      const seconds = totalSeconds % 60;
+      const pad = (n) => String(n).padStart(2, '0');
+      const clock = hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
+      parts.push(el('strong', { textContent: `剩 ${clock}` }), el('span', { textContent: '今天 16:00 截止' }));
     }
-    const totalSeconds = Math.floor(remainingMs / 1000);
-    const hours = Math.floor(totalSeconds / 3600);
-    const minutes = Math.floor((totalSeconds % 3600) / 60);
-    const seconds = totalSeconds % 60;
-    const pad = (n) => String(n).padStart(2, '0');
-    const clock = hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
-    box.replaceChildren(
-      el('strong', { textContent: `剩 ${clock}` }),
-      el('span', { textContent: '今天 16:00 截止' }),
-    );
+    if (hasLoadedEntries) parts.push(el('span', { textContent: `已有 ${entries.length} 人交卷` }));
+    box.replaceChildren(...parts);
   }
 
   /* ---------- form ---------- */
@@ -340,6 +536,10 @@
   }
 
   function buildForm() {
+    const lineLogin = el('button', {
+      className: 'link-button', id: 'line-login', type: 'button', hidden: true, textContent: '用 LINE 帶入我的名字',
+    });
+    lineLogin.addEventListener('click', liffLogin);
     const parts = [
       el('div', {}, [
         el('label', { className: 'field-label', htmlFor: 'voter-name', textContent: '參賽者名稱' }),
@@ -347,6 +547,8 @@
           className: 'text-input', id: 'voter-name', type: 'text', maxLength: MAX_NAME_LENGTH,
           autocomplete: 'nickname', placeholder: '大家認得出來的名字',
         }),
+        el('p', { className: 'hint', id: 'name-hint', textContent: HAS_STORAGE ? '要修改預測時，請填同一個名字再送一次。' : '' }),
+        lineLogin,
       ]),
     ];
     let index = 0;
@@ -359,7 +561,9 @@
         index += 1;
       });
     });
-    parts.push(el('h2', { className: 'group-title', textContent: '加碼大預測' }));
+    const bonusTitle = el('h2', { className: 'group-title', textContent: '加碼大預測' });
+    bonusTitle.append(el('small', { textContent: `每猜對一項 ${CONFIG.points.seat} 分` }));
+    parts.push(bonusTitle);
     parts.push(el('div', {}, [
       el('p', { className: 'field-label', textContent: `全台 ${CONFIG.totalSeats} 縣市總席次` }),
       el('div', { className: 'seats' }, CONFIG.seatFields.map((field) => {
@@ -376,7 +580,9 @@
       el('p', { className: 'hint', id: 'seat-sum' }),
     ]));
     parts.push(el('div', { id: 'form-message', role: 'status' }));
-    parts.push(el('button', { className: 'submit', id: 'submit', type: 'submit', textContent: '產生我的預測' }));
+    parts.push(el('button', {
+      className: 'submit', id: 'submit', type: 'submit', textContent: HAS_STORAGE ? '送出預測' : '產生我的預測',
+    }));
     const form = $('vote-form');
     form.replaceChildren(...parts);
     form.addEventListener('submit', onSubmit);
@@ -430,7 +636,7 @@
   }
 
   function collectVote() {
-    const name = $('voter-name').value.replace(/\s+/g, ' ').trim();
+    const name = cleanName($('voter-name').value);
     if (!name) return { error: '請填寫參賽者名稱', focus: $('voter-name') };
     const picks = {};
     let firstMissing = null;
@@ -453,12 +659,12 @@
     return { vote: { name, picks, seats } };
   }
 
-  /** Builds the fixed-format text that gets posted to the LINE group. */
+  /** Builds the fixed-format text that can be posted to the LINE group. */
   function formatVote(vote) {
     const lines = [`🗳️ ${CONFIG.title}`, `👤 參賽者名稱：${vote.name}`];
     let index = 0;
     CONFIG.groups.forEach((group) => {
-      lines.push('', `【${group.title}${group.note ? `（${group.note}）` : ''}】`);
+      lines.push('', `【${group.title}】`);
       CONFIG.questions.filter((q) => q.group === group.id).forEach((q) => {
         index += 1;
         lines.push(`${index}. ${q.city}：${vote.picks[q.id]}${q.isHot ? ' 🔥' : ''}`);
@@ -469,10 +675,21 @@
     return lines.join('\n');
   }
 
-  function onSubmit(event) {
+  function showResult(vote) {
+    const text = formatVote(vote);
+    $('result-text').value = text;
+    $('share-line').href = `https://line.me/R/share?text=${encodeURIComponent(text)}`;
+    $('copy-hint').textContent = HAS_STORAGE
+      ? '預測已經記錄在網頁上。想讓群組直接看到，可以再傳到 LINE。'
+      : '選「傳到 LINE」後，挑同學的群組送出。打不開 LINE 時，按「複製文字」再貼到群組。';
+    $('result').hidden = false;
+  }
+
+  async function onSubmit(event) {
     event.preventDefault();
+    if (isSubmitting) return;
     if (!isOpenNow()) {
-      showMessage('投票已截止，不能再產生預測。', 'error');
+      showMessage('投票已截止，不能再送出預測。', 'error');
       return;
     }
     const { vote, error, focus } = collectVote();
@@ -481,14 +698,34 @@
       focus.scrollIntoView({ block: 'center', behavior: 'smooth' });
       return;
     }
-    showMessage('', 'ok');
     saveDraft(vote);
-    const text = formatVote(vote);
-    $('result-text').value = text;
-    $('share-line').href = `https://line.me/R/share?text=${encodeURIComponent(text)}`;
-    $('copy-hint').textContent = '選「傳到 LINE」後，挑同學的群組送出。打不開 LINE 時，按「複製文字」再貼到群組。';
-    $('result').hidden = false;
-    $('result').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    if (!HAS_STORAGE) {
+      showMessage('', 'ok');
+      showResult(vote);
+      $('result').scrollIntoView({ block: 'start', behavior: 'smooth' });
+      return;
+    }
+    const button = $('submit');
+    isSubmitting = true;
+    button.disabled = true;
+    button.textContent = '送出中…';
+    try {
+      await sendToForm(vote);
+      const isConfirmed = await confirmSaved(vote);
+      showMessage(
+        isConfirmed
+          ? '已收到你的預測。截止前可以用同一個名字再送一次來修改。'
+          : '預測已送出，但名單還沒更新。請等一分鐘後到「大家的預測」確認；沒看到名字就再送一次。',
+        isConfirmed ? 'ok' : 'error',
+      );
+      showResult(vote);
+    } catch (submitError) {
+      showMessage(submitError.message, 'error');
+    } finally {
+      isSubmitting = false;
+      button.disabled = false;
+      button.textContent = '送出預測';
+    }
   }
 
   async function onCopy() {
@@ -509,12 +746,141 @@
     $('result').hidden = true;
   }
 
+  /* ---------- scoring ---------- */
+  const questionPoints = (q) => {
+    if (q.group === 'focus') return CONFIG.points.focus;
+    return q.isHot ? CONFIG.points.hot : CONFIG.points.metro;
+  };
+
+  /** Scores one ballot against the known results; questions without a result yet score nothing. */
+  function scoreEntry(entry, results) {
+    const picks = (results && results.picks) || {};
+    const seats = results && results.seats;
+    const hitQuestions = CONFIG.questions.filter((q) => picks[q.id] && entry.picks[q.id] === picks[q.id]);
+    const hitSeats = seats ? CONFIG.seatFields.filter((field) => entry.seats[field.id] === seats[field.id]) : [];
+    const total = hitQuestions.reduce((sum, q) => sum + questionPoints(q), 0) + hitSeats.length * CONFIG.points.seat;
+    return { total, hitQuestions: hitQuestions.length, hitSeats: hitSeats.length };
+  }
+
+  function buildRanking() {
+    const scored = entries
+      .map((entry) => ({ entry, score: scoreEntry(entry, CONFIG.results) }))
+      .sort((a, b) => b.score.total - a.score.total);
+    const rows = scored.map((item, index) => {
+      const rank = scored.findIndex((other) => other.score.total === item.score.total) + 1;
+      return el('li', { className: `rank-row${rank === 1 ? ' is-first' : ''}` }, [
+        el('span', { className: 'rank-no', textContent: String(rank) }),
+        el('span', { className: 'rank-name', textContent: item.entry.name }),
+        el('small', { textContent: `答對 ${item.score.hitQuestions} 題・席次中 ${item.score.hitSeats} 項` }),
+        el('b', { textContent: `${item.score.total} 分` }),
+      ]);
+    });
+    return [
+      el('h2', { className: 'group-title', textContent: '排名' }),
+      el('ol', { className: 'ranking' }, rows),
+    ];
+  }
+
+  /* ---------- board ---------- */
+  function buildTally(q, index) {
+    const total = entries.length;
+    const winner = CONFIG.results && CONFIG.results.picks && CONFIG.results.picks[q.id];
+    const rows = q.options.map((option) => ({
+      option,
+      voters: entries.filter((entry) => entry.picks[q.id] === option).map((entry) => entry.name),
+    }));
+    const lead = Math.max(...rows.map((row) => row.voters.length));
+    const title = el('h3', { className: 'field-label' }, [
+      el('span', { className: 'q-no', textContent: `${index + 1}. ` }),
+      document.createTextNode(q.city),
+    ]);
+    if (q.isHot) title.append(el('span', { className: 'hot', textContent: ' 🔥 激戰' }));
+    const list = el('div', { className: 'tally' }, rows.map((row) => {
+      const percent = total ? Math.round((row.voters.length / total) * 100) : 0;
+      const fill = el('i');
+      fill.style.width = `${percent}%`;
+      const isLead = row.voters.length > 0 && row.voters.length === lead;
+      return el('div', { className: `tally-row${isLead ? ' is-lead' : ''}` }, [
+        el('div', { className: 'tally-head' }, [
+          el('span', { textContent: row.option === winner ? `${row.option}（當選）` : row.option }),
+          el('b', { textContent: `${row.voters.length} 票` }),
+        ]),
+        el('div', { className: 'bar' }, [fill]),
+        el('p', { className: 'voters', textContent: row.voters.join('、') }),
+      ]);
+    }));
+    return el('div', {}, [title, list]);
+  }
+
+  function buildPerson(entry, openNames) {
+    const details = el('details', { className: 'person' });
+    details.dataset.name = entry.name;
+    details.open = openNames.has(entry.name);
+    const seatText = CONFIG.seatFields.map((field) => `${field.label} ${entry.seats[field.id]}`).join(' / ');
+    details.append(el('summary', {}, [
+      el('span', { textContent: entry.name }),
+      el('small', { textContent: seatText }),
+    ]));
+    const list = el('dl');
+    CONFIG.questions.forEach((q) => {
+      list.append(el('dt', { textContent: q.city }), el('dd', { textContent: entry.picks[q.id] }));
+    });
+    details.append(list);
+    return details;
+  }
+
+  function renderBoard() {
+    const board = $('board');
+    if (entries.length === 0) {
+      board.replaceChildren(el('p', { className: 'empty', textContent: '還沒有人交卷。第一個送出的人會出現在這裡。' }));
+      return;
+    }
+    const openNames = new Set(Array.from(board.querySelectorAll('details[open]'), (d) => d.dataset.name));
+    const parts = CONFIG.results ? buildRanking() : [];
+    parts.push(el('h2', { className: 'group-title', textContent: '每一題的票數' }));
+    CONFIG.questions.forEach((q, index) => parts.push(buildTally(q, index)));
+    parts.push(el('h2', { className: 'group-title' }, [
+      document.createTextNode('每個人的答案'),
+      el('small', { textContent: '點名字看完整預測' }),
+    ]));
+    parts.push(el('div', { className: 'people' }, entries.map((entry) => buildPerson(entry, openNames))));
+    board.replaceChildren(...parts);
+  }
+
+  function selectTab(name) {
+    ['vote', 'board'].forEach((key) => {
+      $(`tab-${key}`).setAttribute('aria-selected', String(key === name));
+      $(`panel-${key}`).hidden = key !== name;
+    });
+  }
+
+  /* ---------- start ---------- */
+  $('lede').textContent = HAS_STORAGE
+    ? '每一題圈一個你覺得會當選的人，再猜全台 22 縣市的席次。送出後到「大家的預測」看所有人的答案。截止前可以再送一次來修改。'
+    : '每一題圈一個你覺得會當選的人，再猜全台 22 縣市的席次。填完按「產生我的預測」，把結果傳到 LINE 群組就算交卷。截止前可以回來改，再傳一次。';
+  $('foot').textContent = HAS_STORAGE ? '名單每 20 秒更新一次' : '以傳到 LINE 群組的最後一則為準';
+
   buildForm();
   fillForm(loadDraft());
   updateSeatSum();
   renderStatus();
   $('copy').addEventListener('click', onCopy);
   if (!isOpenNow()) lockForm();
+  initLineName();
+
+  if (HAS_STORAGE) {
+    $('tabs').hidden = false;
+    $('tab-vote').addEventListener('click', () => selectTab('vote'));
+    $('tab-board').addEventListener('click', () => selectTab('board'));
+    if (!isOpenNow()) selectTab('board');
+    refreshEntries().catch((error) => {
+      $('board').replaceChildren(el('p', { className: 'message is-error', textContent: `${error.message}。請重新整理頁面。` }));
+    });
+    setInterval(() => {
+      if (document.hidden || isSubmitting) return;
+      refreshEntries().catch(() => { /* keep the last good list; the next tick retries */ });
+    }, REFRESH_MS);
+  }
 
   let wasOpen = isOpenNow();
   setInterval(() => {
