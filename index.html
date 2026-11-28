@@ -682,19 +682,23 @@
     const hitQuestions = CONFIG.questions.filter((q) => picks[q.id] && entry.picks[q.id] === picks[q.id]);
     const hitSeats = seats ? CONFIG.seatFields.filter((field) => entry.seats[field.id] === seats[field.id]) : [];
     const total = hitQuestions.reduce((sum, q) => sum + questionPoints(q), 0) + hitSeats.length * CONFIG.points.seat;
-    return { total, hitQuestions: hitQuestions.length, hitSeats: hitSeats.length };
+    const decided = CONFIG.questions.filter((q) => picks[q.id]).length;
+    const hitRate = decided ? Math.round((hitQuestions.length / decided) * 100) : 0;
+    return { total, hitQuestions: hitQuestions.length, hitSeats: hitSeats.length, decided, hitRate };
   }
 
   function buildRanking() {
     const scored = entries
       .map((entry) => ({ entry, score: scoreEntry(entry, CONFIG.results) }))
-      .sort((a, b) => b.score.total - a.score.total);
+      .sort((a, b) => b.score.total - a.score.total || b.score.hitRate - a.score.hitRate);
     const rows = scored.map((item, index) => {
       const rank = scored.findIndex((other) => other.score.total === item.score.total) + 1;
       return el('li', { className: `rank-row${rank === 1 ? ' is-first' : ''}` }, [
         el('span', { className: 'rank-no', textContent: String(rank) }),
         el('span', { className: 'rank-name', textContent: item.entry.name }),
-        el('small', { textContent: `答對 ${item.score.hitQuestions} 題・席次中 ${item.score.hitSeats} 項` }),
+        el('small', {
+          textContent: `答對 ${item.score.hitQuestions}/${item.score.decided} 題（答對率 ${item.score.hitRate}%）・席次中 ${item.score.hitSeats} 項`,
+        }),
         el('b', { textContent: `${item.score.total} 分` }),
       ]);
     });
