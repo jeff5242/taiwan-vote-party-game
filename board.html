@@ -195,6 +195,7 @@
   const REFRESH_MS = 20000;
   const LIVE_SOURCE = '即時開票資料';
   const MANUAL_SOURCE = '主辦人手動輸入';
+  const FINAL_SOURCE = '最終結果';
   const RANK_KEY = 'taiwan-vote-game:ranks';
   const AUTO_PAGE_MS = 15000;
 
@@ -303,9 +304,13 @@
 
   async function refresh() {
     try {
-      const [data, count] = await Promise.all([fetchData(), fetchCount()]);
+      const data = await fetchData();
+      // Once the final results are stored with the ballots, the live count is no longer needed.
+      const stored = cleanResults(data.results);
+      const isStoredFinal = Boolean(stored) && stored.isFinal;
+      const count = isStoredFinal ? null : await fetchCount();
       entries = latestEntries(data.entries);
-      const chosen = chooseResults(count, data.results);
+      const chosen = isStoredFinal ? { results: stored, source: FINAL_SOURCE } : chooseResults(count, data.results);
       results = chosen.results;
       resultsSource = chosen.source;
       progress = count && count.progress && typeof count.progress === 'object' ? count.progress : {};
@@ -358,12 +363,15 @@
     };
   }
 
-  /** Settled score first, then live score, both high to low. Equal pairs share a rank. */
+  /** Settled score first, then live score, both high to low; on a tie the earlier ballot ranks higher. */
   function rankEntries() {
     const scored = entries.map((entry) => ({ entry, score: scoreEntry(entry) }));
     if (!results) return scored.map((item) => ({ ...item, rank: null }));
-    const sorted = [...scored].sort((a, b) => b.score.settled - a.score.settled || b.score.live - a.score.live);
-    const isTied = (a, b) => a.score.settled === b.score.settled && a.score.live === b.score.live;
+    const votedAt = (item) => (item.entry.time ? Date.parse(item.entry.time) : Infinity);
+    const sorted = [...scored].sort((a, b) =>
+      b.score.settled - a.score.settled || b.score.live - a.score.live || votedAt(a) - votedAt(b));
+    const isTied = (a, b) =>
+      a.score.settled === b.score.settled && a.score.live === b.score.live && votedAt(a) === votedAt(b);
     return sorted.map((item) => ({ ...item, rank: sorted.findIndex((other) => isTied(other, item)) + 1 }));
   }
 
@@ -540,7 +548,7 @@
     }
     const table = page.id === 'seats' ? buildSeatTable() : buildQuestionTable(page.id);
     const note = results
-      ? '綠底是已確定猜中。綠色虛線框是目前領先，還會變動。排名先比確定分數，再比戰況分數。'
+      ? '綠底是已確定猜中。綠色虛線框是目前領先，還會變動。排名先比確定分數，再比戰況分數；同分時先投票的人排前面。'
       : '開票結果更新後，這裡會標出猜中的格子並開始計分。';
     $('page').replaceChildren(title, el('div', { className: 'table-scroll' }, [table]), el('p', { className: 'note', textContent: note }));
   }
