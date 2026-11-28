@@ -85,6 +85,7 @@
   thead .sticky { background: var(--ink); }
   tr.lead-row > * { background: var(--lead-wash); font-weight: 900; border-bottom: 2px solid var(--ink); }
   tr.lead-row .is-pending { font-weight: 500; color: var(--ink-soft); }
+  tr.lead-row small { display: block; font-weight: 500; font-size: 12px; color: var(--ink-soft); }
   tbody th { font-weight: 700; }
   .rank-no { display: inline-block; min-width: 1.5em; margin-right: 6px; font: 900 20px var(--font-display); }
   .total { font-weight: 900; font-size: 20px; }
@@ -122,6 +123,8 @@
   // Keep questions in sync with index.html and vercel/lib/ballot.js.
   const CONFIG = Object.freeze({
     apiUrl: 'https://taiwan-vote-game.vercel.app/api/votes',
+    /* Live count read from the Central Election Commission site by the server. */
+    countUrl: 'https://taiwan-vote-game.vercel.app/api/count',
     votesUrl: 'votes.json',
     totalSeats: 22,
     points: { metro: 10, hot: 20, focus: 20, seat: 30 },
@@ -168,6 +171,8 @@
 
   let entries = [];
   let results = null;
+  let resultsSource = '';
+  let progress = {};
   let hasLoaded = false;
   let loadError = '';
   let pageIndex = Math.max(0, CONFIG.pages.findIndex((page) => window.location.hash === `#${page.id}`));
@@ -232,11 +237,33 @@
     return data;
   }
 
+  /** The live count, or null when the server cannot reach the election site. */
+  async function fetchCount() {
+    try {
+      const response = await fetch(CONFIG.countUrl, { cache: 'no-store' });
+      const body = await response.json();
+      return body && body.success && body.data.results ? body.data.results : null;
+    } catch (error) {
+      return null;
+    }
+  }
+
+  /** Uses the live count once it has any leader; before that, what the host typed in by hand. */
+  function chooseResults(count, manual) {
+    const live = cleanResults(count);
+    if (live) return { results: live, source: '中選會資料' };
+    const typed = cleanResults(manual);
+    return { results: typed, source: typed ? '主辦人手動輸入' : '' };
+  }
+
   async function refresh() {
     try {
-      const data = await fetchData();
+      const [data, count] = await Promise.all([fetchData(), fetchCount()]);
       entries = latestEntries(data.entries);
-      results = cleanResults(data.results);
+      const chosen = chooseResults(count, data.results);
+      results = chosen.results;
+      resultsSource = chosen.source;
+      progress = count && count.progress && typeof count.progress === 'object' ? count.progress : {};
       hasLoaded = true;
       loadError = '';
     } catch (error) {
@@ -303,7 +330,7 @@
       chips.push(el('span', { className: 'chip', textContent: `已開出 ${decided}/${CONFIG.questions.length} 題` }));
       chips.push(el('span', { className: 'chip', textContent: `${entries.length} 人參賽` }));
       if (results && results.updatedAt) {
-        chips.push(el('span', { className: 'chip is-quiet', textContent: `開票結果 ${taipeiTime(results.updatedAt)} 更新` }));
+        chips.push(el('span', { className: 'chip is-quiet', textContent: `${resultsSource} ${taipeiTime(results.updatedAt)} 更新` }));
       }
       chips.push(el('span', { className: 'chip is-quiet', textContent: `滿分 ${MAX_SCORE} 分` }));
     }
@@ -344,6 +371,16 @@
     ]);
   }
 
+  /** "52.31%・開出 35%" for one question, from the live count; empty when there is no live data. */
+  function progressText(q) {
+    const info = progress[q.id];
+    if (!info || !Number.isFinite(info.total) || info.total <= 0) return '';
+    const opened = `開出 ${Math.floor((info.sent / info.total) * 100)}%`;
+    if (!info.leader || !Number.isFinite(info.rate)) return opened;
+    const who = leaderOf(q) === info.leader ? '' : `${String(info.leader).slice(0, 12)} `;
+    return `${who}${info.rate.toFixed(2)}%・${opened}`;
+  }
+
   function buildQuestionTable(pageId) {
     const questions = groupQuestions(pageId);
     const head = headRow(questions.map((q) => {
@@ -351,8 +388,12 @@
       th.append(el('small', { textContent: `${questionPoints(q)} 分` }));
       return th;
     }));
-    const lead = leadRow(questions.map((q) =>
-      el('td', { className: leaderOf(q) ? '' : 'is-pending', textContent: leaderOf(q) || '尚未開出' })));
+    const lead = leadRow(questions.map((q) => {
+      const cell = el('td', { className: leaderOf(q) ? '' : 'is-pending', textContent: leaderOf(q) || '尚未開出' });
+      const detail = progressText(q);
+      if (detail) cell.append(el('small', { textContent: detail }));
+      return cell;
+    }));
     const rows = rankEntries().map(({ entry, score, rank }) =>
       el('tr', { className: rank === 1 && score.total > 0 ? 'is-first' : '' }, [
         nameCell(entry, rank),
