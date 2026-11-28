@@ -25,7 +25,6 @@
     --green: #1b7a3d;
     --grey: #6b6f7b;
     --ok: #1b7a3d;
-    --hit-wash: #e2f3e7;
     --font-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
     --font-display: "Noto Serif TC", "PingFang TC", serif;
     color-scheme: light;
@@ -44,7 +43,6 @@
       --green: #5cc481;
       --grey: #a3a5b0;
       --ok: #5cc481;
-      --hit-wash: #1d3526;
       color-scheme: dark;
     }
   }
@@ -196,41 +194,9 @@
   .message.is-error { border-color: var(--stamp); color: var(--stamp); }
   .message.is-ok { border-color: var(--ok); color: var(--ok); }
 
-  .tally { display: flex; flex-direction: column; gap: 10px; }
-  .tally-row { display: flex; flex-direction: column; gap: 3px; }
-  .tally-head { display: flex; justify-content: space-between; gap: 10px; font-weight: 700; }
-  .tally-head b { font-variant-numeric: tabular-nums; }
-  .bar { height: 8px; background: var(--paper); border: 1px solid var(--line); }
-  .bar i { display: block; height: 100%; background: var(--ink); }
-  .tally-row.is-lead .bar i { background: var(--stamp); }
-  .voters { color: var(--ink-soft); font-size: 13px; overflow-wrap: anywhere; }
 
-  .people { display: flex; flex-direction: column; }
-  .person { padding: 12px 0; border-bottom: 1px solid var(--line); }
-  .person:last-child { border-bottom: 0; }
-  .person summary { cursor: pointer; display: flex; justify-content: space-between; gap: 10px; font-weight: 700; }
-  .person summary small { font-weight: 400; color: var(--ink-soft); font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .person dl { margin: 10px 0 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-size: 15px; }
-  .person dt { color: var(--ink-soft); }
-  .person dd { margin: 0; font-weight: 500; }
   .empty { color: var(--ink-soft); }
   .foot { color: var(--ink-soft); font-size: 13px; text-align: center; }
-  .wrap.is-wide { max-width: 1280px; }
-  .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); }
-  .grid { border-collapse: collapse; width: 100%; font-size: 14px; font-variant-numeric: tabular-nums; }
-  .grid th, .grid td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
-  .grid tr:last-child > * { border-bottom: 0; }
-  .grid thead th { background: var(--ink); color: var(--paper); font-weight: 700; border-bottom: 0; }
-  .grid .num { text-align: right; }
-  .grid .sticky { position: sticky; left: 0; z-index: 1; background: var(--sheet); border-right: 1px solid var(--line); font-weight: 700; }
-  .grid thead .sticky { background: var(--ink); }
-  .grid .rank-no { display: inline-block; min-width: 1.4em; margin-right: 6px; font-size: 16px; }
-  .grid .score { font-weight: 900; font-size: 16px; }
-  .grid .is-hit { background: var(--hit-wash); color: var(--ok); font-weight: 700; }
-  .grid .is-miss { color: var(--ink-soft); }
-  .grid tr.is-first .rank-no, .grid tr.is-first .score { color: var(--stamp); }
-  .results-grid .leader { font-weight: 700; }
-  .results-grid .is-pending .leader { font-weight: 400; color: var(--ink-soft); }
   .host-row { display: grid; grid-template-columns: minmax(7em, 1fr) 2fr; gap: 10px; align-items: center; }
   .host-row label { font-weight: 700; }
   .check { display: flex; align-items: center; gap: 8px; font-weight: 700; }
@@ -238,14 +204,6 @@
   .hint.is-bad { color: var(--stamp); font-weight: 700; }
   .panel { display: flex; flex-direction: column; gap: 20px; }
   .link-button { margin-top: 8px; padding: 10px 14px; border: 1.5px solid #06c755; background: none; color: var(--ink); font: 700 15px var(--font-body); cursor: pointer; }
-  .ranking { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
-  .rank-row { display: grid; grid-template-columns: 2em 1fr auto; gap: 2px 10px; align-items: baseline; padding: 10px 0; border-bottom: 1px solid var(--line); }
-  .rank-row:last-child { border-bottom: 0; }
-  .rank-no { font: 900 20px var(--font-display); font-variant-numeric: tabular-nums; }
-  .rank-row.is-first .rank-no, .rank-row.is-first b { color: var(--stamp); }
-  .rank-name { font-weight: 700; overflow-wrap: anywhere; }
-  .rank-row b { font-variant-numeric: tabular-nums; }
-  .rank-row small { grid-column: 2 / -1; grid-row: 2; color: var(--ink-soft); }
   .result-text { font-size: 15px; line-height: 1.6; resize: vertical; }
   a.submit { display: block; text-align: center; text-decoration: none; }
   .submit.share { background: #06c755; }
@@ -265,7 +223,7 @@
 
   <div class="tabs" id="tabs" role="tablist" hidden>
     <button class="tab" role="tab" id="tab-vote" aria-controls="panel-vote" aria-selected="true">我要預測</button>
-    <button class="tab" role="tab" id="tab-board" aria-controls="panel-board" aria-selected="false">大家的預測</button>
+    <button class="tab" id="tab-board" type="button">大家的預測</button>
   </div>
 
   <div id="panel-vote" class="panel" role="tabpanel" aria-labelledby="tab-vote">
@@ -278,10 +236,6 @@
       <button class="submit copy" id="copy" type="button">複製文字</button>
       <p class="hint" id="copy-hint"></p>
     </section>
-  </div>
-
-  <div id="panel-board" class="panel" role="tabpanel" aria-labelledby="tab-board" hidden>
-    <div class="sheet" id="board"><p class="empty">讀取中…</p></div>
   </div>
 
   <div id="panel-host" class="panel" role="region" aria-label="更新開票結果" hidden>
@@ -352,9 +306,6 @@
     return node;
   };
   const isOpenNow = () => Date.now() < DEADLINE_MS;
-  const taipeiTime = (iso) =>
-    new Intl.DateTimeFormat('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false })
-      .format(new Date(iso));
   const cleanName = (raw) => String(raw).replace(/\s+/g, ' ').trim();
 
   let entries = [];
@@ -437,7 +388,6 @@
     results = cleanResults(data.results);
     hasLoadedEntries = true;
     renderStatus();
-    renderBoard();
     if (!isHostFormBuilt && !$('panel-host').hidden) buildHostForm();
   }
 
@@ -771,170 +721,6 @@
     $('result').hidden = true;
   }
 
-  /* ---------- scoring ---------- */
-  const questionPoints = (q) => {
-    if (q.group === 'focus') return CONFIG.points.focus;
-    return q.isHot ? CONFIG.points.hot : CONFIG.points.metro;
-  };
-  const MAX_SCORE = CONFIG.questions.reduce((sum, q) => sum + questionPoints(q), 0)
-    + CONFIG.seatFields.length * CONFIG.points.seat;
-
-  /** Scores one ballot against the current count; questions and seats without a result score nothing. */
-  function scoreEntry(entry, current) {
-    const picks = current ? current.picks : {};
-    const seats = current ? current.seats : {};
-    const decided = CONFIG.questions.filter((q) => picks[q.id]);
-    const hitQuestions = decided.filter((q) => entry.picks[q.id] === picks[q.id]);
-    const hitSeats = CONFIG.seatFields.filter((field) => seats[field.id] != null && entry.seats[field.id] === seats[field.id]);
-    return {
-      total: hitQuestions.reduce((sum, q) => sum + questionPoints(q), 0) + hitSeats.length * CONFIG.points.seat,
-      hitQuestions: hitQuestions.length,
-      hitSeats: hitSeats.length,
-      decided: decided.length,
-      hitRate: decided.length ? Math.round((hitQuestions.length / decided.length) * 100) : 0,
-    };
-  }
-
-  /** Ranked rows; equal scores share a rank. Without results the order is the order of arrival. */
-  function rankEntries() {
-    const scored = entries.map((entry) => ({ entry, score: scoreEntry(entry, results) }));
-    if (!results) return scored.map((item) => ({ ...item, rank: null }));
-    const sorted = [...scored].sort((a, b) => b.score.total - a.score.total || b.score.hitRate - a.score.hitRate);
-    return sorted.map((item) => ({
-      ...item,
-      rank: sorted.findIndex((other) => other.score.total === item.score.total) + 1,
-    }));
-  }
-
-  /* ---------- board ---------- */
-  function buildSummary() {
-    const timed = entries.filter((entry) => entry.time);
-    const latest = timed.reduce((best, entry) => (!best || Date.parse(entry.time) > Date.parse(best.time) ? entry : best), null);
-    const text = latest
-      ? `已有 ${entries.length} 人交卷。最新一筆是 ${taipeiTime(latest.time)} 的「${latest.name}」。`
-      : `已有 ${entries.length} 人交卷。`;
-    return el('p', { className: 'message', textContent: text });
-  }
-
-  function buildResultsList() {
-    const title = el('h2', { className: 'group-title', textContent: '開票結果' });
-    if (!results) {
-      return [title, el('p', { className: 'empty', textContent: '還沒有開票結果。主辦人更新後，這裡會顯示每一題目前領先的人，並開始計分。' })];
-    }
-    const stage = results.isFinal ? '最終結果' : '開票中，顯示目前領先的人';
-    title.append(el('small', { textContent: results.updatedAt ? `${stage}・${taipeiTime(results.updatedAt)} 更新` : stage }));
-    const rows = CONFIG.questions.map((q, index) => {
-      const leader = results.picks[q.id];
-      const backers = leader ? entries.filter((entry) => entry.picks[q.id] === leader).length : 0;
-      return el('tr', { className: leader ? '' : 'is-pending' }, [
-        el('td', { className: 'num', textContent: String(index + 1) }),
-        el('td', { textContent: q.isHot ? `${q.city} 🔥` : q.city }),
-        el('td', { className: 'leader', textContent: leader || '尚未開出' }),
-        el('td', { className: 'num', textContent: leader ? `${backers} 人猜中` : '' }),
-        el('td', { className: 'num', textContent: `${questionPoints(q)} 分` }),
-      ]);
-    });
-    const seatRows = CONFIG.seatFields.map((field) => {
-      const count = results.seats[field.id];
-      const backers = count === null ? 0 : entries.filter((entry) => entry.seats[field.id] === count).length;
-      return el('tr', { className: count === null ? 'is-pending' : '' }, [
-        el('td', { className: 'num', textContent: '' }),
-        el('td', { textContent: `席次：${field.label}` }),
-        el('td', { className: 'leader', textContent: count === null ? '尚未開出' : `${count} 席` }),
-        el('td', { className: 'num', textContent: count === null ? '' : `${backers} 人猜中` }),
-        el('td', { className: 'num', textContent: `${CONFIG.points.seat} 分` }),
-      ]);
-    });
-    const table = el('table', { className: 'grid results-grid' }, [el('tbody', {}, [...rows, ...seatRows])]);
-    return [title, el('div', { className: 'table-scroll' }, [table])];
-  }
-
-  function pickCell(entry, q) {
-    const leader = results && results.picks[q.id];
-    const state = !leader ? '' : (entry.picks[q.id] === leader ? 'is-hit' : 'is-miss');
-    return el('td', { className: state, textContent: entry.picks[q.id] });
-  }
-
-  function seatCell(entry, field) {
-    const count = results ? results.seats[field.id] : null;
-    const state = count === null ? '' : (entry.seats[field.id] === count ? 'is-hit' : 'is-miss');
-    return el('td', { className: `num ${state}`, textContent: String(entry.seats[field.id]) });
-  }
-
-  function buildDashboard() {
-    const title = el('h2', { className: 'group-title', textContent: '排名與每個人的預測' });
-    title.append(el('small', { textContent: results ? `滿分 ${MAX_SCORE} 分・綠底是目前猜中` : `滿分 ${MAX_SCORE} 分・開票後開始計分` }));
-    const head = el('tr', {}, [
-      el('th', { className: 'sticky', textContent: '名次・名稱' }),
-      el('th', { className: 'num', textContent: '得分' }),
-      el('th', { className: 'num', textContent: '答對率' }),
-      ...CONFIG.questions.map((q) => el('th', { textContent: q.isHot ? `${q.city}🔥` : q.city })),
-      ...CONFIG.seatFields.map((field) => el('th', { className: 'num', textContent: field.label })),
-      el('th', { className: 'num', textContent: '時間' }),
-    ]);
-    const rows = rankEntries().map(({ entry, score, rank }) => {
-      const name = el('th', { className: 'sticky', scope: 'row' }, [
-        el('span', { className: 'rank-no', textContent: rank === null ? '–' : String(rank) }),
-        el('span', { textContent: entry.name }),
-      ]);
-      return el('tr', { className: rank === 1 && score.total > 0 ? 'is-first' : '' }, [
-        name,
-        el('td', { className: 'num score', textContent: results ? String(score.total) : '–' }),
-        el('td', { className: 'num', textContent: score.decided ? `${score.hitRate}%（${score.hitQuestions}/${score.decided}）` : '–' }),
-        ...CONFIG.questions.map((q) => pickCell(entry, q)),
-        ...CONFIG.seatFields.map((field) => seatCell(entry, field)),
-        el('td', { className: 'num', textContent: entry.time ? taipeiTime(entry.time) : '–' }),
-      ]);
-    });
-    const table = el('table', { className: 'grid dashboard' }, [el('thead', {}, [head]), el('tbody', {}, rows)]);
-    return [title, el('div', { className: 'table-scroll' }, [table])];
-  }
-
-  function buildTally(q, index) {
-    const total = entries.length;
-    const leader = results && results.picks[q.id];
-    const rows = q.options.map((option) => ({
-      option,
-      voters: entries.filter((entry) => entry.picks[q.id] === option).map((entry) => entry.name),
-    }));
-    const lead = Math.max(...rows.map((row) => row.voters.length));
-    const title = el('h3', { className: 'field-label' }, [
-      el('span', { className: 'q-no', textContent: `${index + 1}. ` }),
-      document.createTextNode(q.city),
-    ]);
-    if (q.isHot) title.append(el('span', { className: 'hot', textContent: ' 🔥 激戰' }));
-    const list = el('div', { className: 'tally' }, rows.map((row) => {
-      const percent = total ? Math.round((row.voters.length / total) * 100) : 0;
-      const fill = el('i');
-      fill.style.width = `${percent}%`;
-      const isLead = row.voters.length > 0 && row.voters.length === lead;
-      return el('div', { className: `tally-row${isLead ? ' is-lead' : ''}` }, [
-        el('div', { className: 'tally-head' }, [
-          el('span', { textContent: row.option === leader ? `${row.option}（目前領先）` : row.option }),
-          el('b', { textContent: `${row.voters.length} 票` }),
-        ]),
-        el('div', { className: 'bar' }, [fill]),
-        el('p', { className: 'voters', textContent: row.voters.join('、') }),
-      ]);
-    }));
-    return el('div', {}, [title, list]);
-  }
-
-  function renderBoard() {
-    const board = $('board');
-    if (entries.length === 0) {
-      board.replaceChildren(el('p', { className: 'empty', textContent: '還沒有人交卷。第一個送出的人會出現在這裡。' }));
-      return;
-    }
-    const oldTable = board.querySelector('.dashboard');
-    const scrollLeft = oldTable ? oldTable.parentElement.scrollLeft : 0;
-    const parts = [buildSummary(), ...buildDashboard(), ...buildResultsList()];
-    parts.push(el('h2', { className: 'group-title', textContent: '每一題大家選了誰' }));
-    CONFIG.questions.forEach((q, index) => parts.push(buildTally(q, index)));
-    board.replaceChildren(...parts);
-    board.querySelector('.dashboard').parentElement.scrollLeft = scrollLeft;
-  }
-
   /* ---------- host panel: update the count ---------- */
   function buildHostForm() {
     isHostFormBuilt = true;
@@ -1040,16 +826,15 @@
   /* ---------- views ---------- */
   const BOARD_URL = 'board.html';
   const openBoard = () => { window.location.href = BOARD_URL; };
-  const VIEWS = ['vote', 'board', 'host'];
-  const viewFromHash = () => VIEWS.find((view) => window.location.hash === `#${view}`) || null;
+  const PANELS = ['vote', 'host'];
+  const viewFromHash = () => [...PANELS, 'board'].find((view) => window.location.hash === `#${view}`) || null;
 
   function selectTab(name) {
-    VIEWS.forEach((key) => {
+    PANELS.forEach((key) => {
       const tab = $(`tab-${key}`);
       if (tab) tab.setAttribute('aria-selected', String(key === name));
       $(`panel-${key}`).hidden = key !== name;
     });
-    document.querySelector('.wrap').classList.toggle('is-wide', name === 'board');
     if (name === 'host' && hasLoadedEntries && !isHostFormBuilt) buildHostForm();
     try {
       history.replaceState(null, '', name === 'vote' ? window.location.pathname + window.location.search : `#${name}`);
@@ -1058,7 +843,7 @@
 
   /* ---------- start ---------- */
   $('lede').textContent = '每一題圈一個你覺得會當選的人，再猜全台 22 縣市的席次。按「確定預測」就算交卷，到「大家的預測」可以看所有人的答案與戰況。截止前可以用同一個名字再送一次來修改。';
-  $('foot').textContent = '名單與開票結果每 20 秒更新一次。同一個名字以最後一次送出為準。';
+  $('foot').textContent = '同一個名字以最後一次送出為準。';
 
   buildForm();
   fillForm(loadDraft());
