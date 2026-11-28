@@ -743,7 +743,9 @@
     const details = el('details', { className: 'person' });
     details.dataset.name = entry.name;
     details.open = openNames.has(entry.name);
-    const seatText = CONFIG.seatFields.map((field) => `${field.label} ${entry.seats[field.id]}`).join(' / ');
+    const seatSum = CONFIG.seatFields.reduce((total, field) => total + entry.seats[field.id], 0);
+    const seatList = CONFIG.seatFields.map((field) => `${field.label} ${entry.seats[field.id]}`).join(' / ');
+    const seatText = seatSum === CONFIG.totalSeats ? seatList : `${seatList}（合計 ${seatSum}，不是 ${CONFIG.totalSeats}）`;
     details.append(el('summary', {}, [
       el('span', { textContent: entry.name }),
       el('small', { textContent: entry.time ? `${seatText}・${taipeiTime(entry.time)}` : seatText }),
